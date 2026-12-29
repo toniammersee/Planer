@@ -89,7 +89,7 @@ export function hamLines(c) {
   if (c.overdue) L.push(c.overdue === 1 ? 'Da ist noch eine Aufgabe überfällig. Bringen wir sie hinter uns?' : c.overdue + ' Aufgaben sind überfällig. Fang mit der kleinsten an!');
   if (next) {
     const free = next.s - Math.max(c.now, cur ? cur.e : 0);
-    L.push('Um ' + toTime(next.s) + ' Uhr: ' + next.title + '.' + (free >= 60 ? ' ' + (cur ? 'Dazwischen' : 'Davor') + ' hast du ' + dur(free) + ' frei.' : free >= 10 ? ' Noch ' + dur(free) + (cur ? ' Pause dazwischen.' : '.') : ' Gleich geht’s los!'));
+    L.push('Um ' + toTime(next.s) + ' Uhr: ' + next.title + '.' + (free >= 60 ? ' ' + (cur ? 'Dazwischen' : 'Davor') + ' hast du ' + dur(free) + ' frei.' : free >= 10 ? ' Noch ' + free + ' Minuten' + (cur ? ' Pause dazwischen.' : '.') : ' Gleich geht’s los!'));
   } else if (cur) L.push(cur.title + ' noch bis ' + toTime(cur.e) + ' Uhr, danach hast du frei.');
   else if (t.length) L.push('Für heute sind alle Termine durch. Feierabend!');
   const ex = c.exams[0]; if (ex) { const n = diffDays(c.today, ex.day); if (n <= 14) L.push(n === 0 ? ex.title + ' ist heute. Du packst das! 🍀' : ex.title + (n === 1 ? ' ist morgen. Früh ins Bett!' : ' in ' + n + ' Tagen. Heute schon was gelernt?')); }

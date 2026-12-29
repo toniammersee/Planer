@@ -1,0 +1,101 @@
+name: Android APK bauen
+
+on:
+  push:
+    branches: [main, master, 'claude/**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Version lesen
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
+      # Der Signaturschlüssel liegt als Secret ANDROID_KEYSTORE_BASE64 im Repository
+      # (Settings → Secrets and variables → Actions). Mit immer demselben Schlüssel
+      # lässt sich jede neue APK über die alte installieren, ohne Datenverlust.
+      - name: Signaturschlüssel einrichten
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          IS_RELEASE: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            KS="$RUNNER_TEMP/planer-release.keystore"
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            cp "$KS" ~/.android/debug.keystore
+            echo "PL_KEYSTORE=$KS" >> "$GITHUB_ENV"
+            echo "Signaturschlüssel aus dem Secret übernommen. Öffentlicher Fingerabdruck:"
+            echo "Größe: $(wc -c < "$KS") Bytes, Typ: $(file -b "$KS" | cut -c1-60)"
+            keytool -list -v -keystore "$KS" -storepass android 2>&1 | grep -E "Alias|SHA256:|Keystore-Typ|Keystore type|keytool error|Fehler" | head -6 || true
+          elif [ "$IS_RELEASE" = "true" ]; then
+            echo "::error::Das Secret ANDROID_KEYSTORE_BASE64 fehlt. Ohne festen Schlüssel ließe sich die neue APK nicht über die alte installieren. Lege das Secret an (siehe README) und starte den Bau neu."
+            exit 1
+          else
+            echo "::warning::Kein Secret ANDROID_KEYSTORE_BASE64. Dieser Testbau bekommt einen zufälligen Schlüssel und lässt sich nicht über die installierte App installieren."
+          fi
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Logik testen
+        run: npm test
+
+      - name: Android-Projekt erzeugen und anpassen
+        run: bash scripts/prepare-android.sh
+
+      - name: APK bauen
+        run: |
+          cd android
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/planer-v$VERSION.apk"
+
+      # Sicherheitsnetz: Die APK muss mit dem festen Schlüssel signiert sein, sonst klappt kein Update.
+      - name: Signatur prüfen
+        if: env.PL_KEYSTORE != ''
+        run: |
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          APK_FP=$("$AS" verify --print-certs "$GITHUB_WORKSPACE/planer-v$VERSION.apk" | grep -m1 "SHA-256 digest" | awk '{print $NF}' | tr -d ':' | tr a-f A-F)
+          KS_FP=$(keytool -list -v -keystore "$PL_KEYSTORE" -storepass android | grep -m1 "SHA256:" | awk '{print $NF}' | tr -d ':' | tr a-f A-F)
+          echo "APK: $APK_FP"
+          echo "Schlüssel: $KS_FP"
+          if [ "$APK_FP" != "$KS_FP" ]; then echo "::error::Die APK ist nicht mit dem festen Schlüssel signiert."; exit 1; fi
+          echo "Signatur passt."
+
+      - name: APK hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: planer-v${{ env.VERSION }}
+          path: planer-v${{ env.VERSION }}.apk
+
+      # Auf main entsteht für jede neue Versionsnummer automatisch ein GitHub-Release mit der APK.
+      - name: Release veröffentlichen
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG gibt es schon. Für ein neues Release die Version in package.json erhöhen."
+            exit 0
+          fi
+          gh release create "$TAG" "$GITHUB_WORKSPACE/planer-v$VERSION.apk" \
+            --target "$GITHUB_SHA" \
+            --title "Planer $VERSION" \
+            --notes "APK herunterladen und über die installierte App installieren. Die Daten bleiben erhalten."

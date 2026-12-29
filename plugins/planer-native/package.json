@@ -1,0 +1,1 @@
+{ "name": "planer-native", "version": "1.0.0", "private": true, "description": "Google-Anmeldung für den Planer (Android)", "main": "index.js", "capacitor": { "android": { "src": "android" } } }

@@ -1,0 +1,7 @@
+{
+  "appId": "de.toniammersee.planer",
+  "appName": "Planer",
+  "webDir": "www",
+  "backgroundColor": "#08070F",
+  "plugins": { "LocalNotifications": { "iconColor": "#B7A1F7" } }
+}

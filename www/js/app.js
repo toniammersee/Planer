@@ -1,0 +1,237 @@
+/* Start, Bedienung und Abgleich */
+import { store, X, ui, today, area, dayItems, ic, paintAreas, rd, wr, gymTimes } from './ctx.js';
+import { TABS, vToday, vCal, vTasks, vStats, vProfile, streakNow } from './views.js';
+import { sheetHtml, quickResult, quickPrev } from './sheets.js';
+import { uid, editSeries, removeSeries, clashes, cleanEvent } from './events.js';
+import { AREA_IDS } from './areas.js';
+import { addDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
+import { Cloud, merge, PARTS, G_CID } from './sync.js';
+import { pull, emptyUp, importOld } from './upcurve.js';
+import { reminders, schedule, canRemind } from './remind.js';
+
+const $ = s => document.querySelector(s), RM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const V = { today: vToday, cal: vCal, tasks: vTasks, stats: vStats, profile: vProfile };
+const native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+/* ---------- Zeichnen ---------- */
+let lastTab = '';
+function render() {
+  const s = X.sync, a = X.cloud.auth, st = $('.wk-s'), keep = st ? st.scrollTop : -1;
+  const cls = !a ? '' : s.busy ? 'busy' : s.err ? 'err' : s.st;
+  $('#top').innerHTML = '<div class="brand">PLA<b>NER</b></div><div class="top-r">' + (streakNow() ? '<span class="pill" title="Gym-Streak aus Upcurve">🔥 ' + streakNow() + '</span>' : '') + '<button class="sync ' + cls + '" data-act="account"><i></i>' + (!a ? 'Nur auf dem Gerät' : s.err || s.ask ? 'Prüfen' : s.st === 'off' ? 'Offline' : s.busy ? 'Abgleich' : 'Gesichert') + '</button><button class="ib" data-act="go-profile" aria-label="Einstellungen">' + ic('gear') + '</button></div>';
+  $('#main').innerHTML = V[ui.tab]();
+  $('#nav').innerHTML = TABS.map(t => '<a href="#' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[0]) + t[1] + '</a>').join('');
+  const g = $('.wk-s'); if (g) g.scrollTop = keep >= 0 ? keep : (7.5 - g.dataset.from) * g.dataset.px;
+  if (lastTab !== ui.tab) { lastTab = ui.tab; scrollTo(0, 0); }
+}
+let hist = false, skipPop = 0, shown = '';
+function paintSheet() {
+  const box = $('#sheet'), old = box.querySelector('.sheet'), y = old ? old.scrollTop : 0, id = ui.sheet ? ui.sheet.t : '';
+  box.innerHTML = sheetHtml(); const n = box.querySelector('.sheet');
+  if (n) { if (id === shown) n.scrollTop = y; else { n.classList.add('anim'); if (!shown) box.querySelector('.scrim').classList.add('anim'); } }
+  shown = id; document.documentElement.style.overflow = id ? 'hidden' : ''; $('#toast').classList.toggle('up', !!id);
+  ['.wrap', 'nav', '#fab'].forEach(s => { $(s).inert = !!id; });
+}
+let opener = null;
+function open(t, d = {}, x = {}) {
+  /* Ein gerade geschlossenes Sheet geht noch im Verlauf zurück: erst danach öffnen */
+  if (skipPop) { addEventListener('popstate', () => open(t, d, x), { once: true }); return; }
+  if (!ui.sheet) { opener = document.activeElement; $('#toast').hidden = true; }
+  ui.sheet = { t, d, ...x }; if (!hist) { hist = true; history.pushState({ sh: 1 }, ''); }
+  paintSheet(); const f = t === 'quick' ? $('#q') : $('#sheet .sheet-h button'); if (f) f.focus({ preventScroll: true });
+}
+function close() {
+  if (!ui.sheet) return; ui.sheet = null; paintSheet(); render();
+  if (hist) { hist = false; skipPop++; history.back(); }
+  if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+}
+addEventListener('popstate', () => { if (skipPop) { skipPop--; return; } if (ui.sheet) { hist = false; ui.sheet = null; paintSheet(); render(); } else route(); });
+function route() { const h = location.hash.slice(1); ui.tab = V[h] ? h : 'today'; render(); }
+function go(tab) { ui.tab = tab; history.replaceState(null, '', '#' + tab); render(); }
+
+function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg; if (undo) { const b = document.createElement('button'); b.dataset.act = 'undo'; b.textContent = 'Rückgängig'; t.append(b); }
+  t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, undo ? 7000 : 3500);
+}
+function cheer(msg) { ui.cheer = Date.now() + 2600; ui.cheerMsg = msg; setTimeout(() => { if (ui.tab === 'today' && !ui.sheet) render(); }, 2700); }
+const fail = m => { ui.sheet.err = m; paintSheet(); };
+
+/* ---------- Formulare ---------- */
+function evDraft(e, occ) {
+  const r = e.rep;
+  return { id: e.id || '', occ: occ || e.day, title: e.title || '', area: e.area || 'sonst', allDay: !e.start, day: occ || e.day, dayEnd: e.dayEnd || '', start: e.start || '', end: e.end || '', place: e.place || '', note: e.note || '', kind: e.kind || '',
+    repeat: !r ? 'none' : r.f === 'daily' ? 'daily' : r.n === 2 ? 'biweekly' : 'weekly', wd: r && r.wd && r.wd.length ? r.wd.slice() : [dow(occ || e.day)], until: r && r.until || '', wasRep: !!r, remind: e.remind == null ? 'std' : String(e.remind), pauses: (e.pauses || []).slice(), pFrom: '', pTo: '' };
+}
+function evSave() {
+  const d = ui.sheet.d;
+  if (!d.title.trim()) return fail('Gib einen Titel ein.');
+  if (!isDay(d.day)) return fail('Wähle ein Datum.');
+  if (!d.allDay && !isTime(d.start)) return fail('Wähle eine Uhrzeit oder „Ganztägig“.');
+  if (!d.allDay && !isTime(d.end)) d.end = toTime(toMin(d.start) + 60);
+  if (!d.allDay && d.start === d.end) return fail('Beginn und Ende sind gleich.');
+  if (d.allDay && d.repeat === 'none' && d.dayEnd && d.dayEnd < d.day) return fail('Das Ende liegt vor dem Anfang.');
+  if (d.repeat !== 'none' && d.until && d.until < d.day) return fail('Die Wiederholung endet vor dem Termin.');
+  const wk = d.repeat === 'weekly' || d.repeat === 'biweekly'; if (wk && !d.wd.length) return fail('Wähle mindestens einen Wochentag.');
+  const rep = d.repeat === 'none' ? null : { f: wk ? 'weekly' : 'daily', wd: wk ? d.wd.slice() : [], n: d.repeat === 'biweekly' ? 2 : 1, until: isDay(d.until) ? d.until : '' };
+  const p = { title: d.title.trim(), area: d.area, day: d.day, dayEnd: d.allDay && !rep ? d.dayEnd : '', start: d.allDay ? '' : d.start, end: d.allDay ? '' : d.end, place: d.place.trim(), note: d.note.trim(), kind: d.kind, rep, remind: d.remind === 'std' ? null : +d.remind, pauses: d.pauses };
+  const ev = d.id && store.events.find(e => e.id === d.id);
+  if (!ev) return commit([{ id: uid(), skip: [], ...p }], 'Eingetragen', p.day);
+  if (ev.rep) return open('scope', {}, { ev, occ: d.occ, patch: p });
+  /* Aus einem Einzeltermin wird eine Serie: ab dem gewählten Tag */
+  commit([{ ...ev, ...p }], 'Gespeichert', p.day);
+}
+/* Speichern, dann auf Überschneidungen am betroffenen Tag hinweisen */
+function commit(events, msg, day) {
+  const ids = events.filter(e => !e.del).map(e => e.id), ok = store.put({ events: events.map(e => (e.del ? e : cleanEvent(e, AREA_IDS))).filter(Boolean) });
+  close(); if (!ok) return;
+  let extra = '';
+  if (day) { const l = dayItems(day), c = clashes(l), me = l.find(i => i.ev && ids.includes(i.ev.id) && c.has(i)), o = me && l.find(i => i !== me && !i.allDay && i.s < me.e && me.s < i.e); if (o) extra = ', überschneidet sich mit „' + o.title.slice(0, 30) + '“'; }
+  toast(msg + extra, true);
+}
+function quickSave() {
+  const p = quickResult(); if (!p.title) return fail('Tippe ein, was ansteht.');
+  if (p.type === 'task') { store.put({ tasks: [{ id: uid(), title: p.title.slice(0, 200), area: p.area, due: p.day, prio: p.prio, note: '', done: false, doneAt: 0 }] }); close(); toast('Aufgabe angelegt', true); }
+  else { ui.day = p.day; commit([{ id: uid(), title: p.title, area: p.area, day: p.day, dayEnd: p.dayEnd, start: p.start, end: p.end, kind: p.kind, rep: p.rep, place: '', note: '', skip: [], pauses: [], remind: null }], 'Eingetragen', p.day); }
+}
+const step = (day, n) => { if (ui.cal === 'week') return addDays(day, 7 * n); const d = parseDay(day.slice(0, 8) + '01'); d.setMonth(d.getMonth() + n); return ymd(d); };
+
+/* ---------- Aktionen ---------- */
+const ACT = {
+  close, undo: () => { ui.cheer = 0; if (store.undo()) toast('Rückgängig gemacht'); },
+  'go-profile': () => go('profile'), 'go-today': () => { ui.day = today(); render(); },
+  quick: el => open('quick', { text: '', day: el.dataset.day || (ui.tab === 'cal' && ui.day !== today() ? ui.day : ''), s: el.dataset.s != null ? +el.dataset.s : null, over: {} }),
+  slot: (el, e) => { const r = el.getBoundingClientRect(), w = $('.wk-s').dataset, m = e.detail ? Math.floor(((e.clientY - r.top) / w.px + +w.from) * 2) * 30 : 720; ui.day = el.dataset.day; render(); open('quick', { text: '', day: el.dataset.day, s: Math.min(1410, Math.max(0, m)), over: {} }); },
+  'q-save': quickSave,
+  'q-more': () => { const p = quickResult(); if (p.type === 'task') open('task', { id: '', title: p.title, area: p.area, due: p.day, prio: String(p.prio), note: '' }); else open('ev', evDraft(p, p.day)); },
+  ev: el => { const e = store.events.find(x => x.id === el.dataset.id); if (e) open('ev', evDraft(e, el.dataset.day)); },
+  'ev-save': evSave,
+  'ev-del': () => { const d = ui.sheet.d, ev = store.events.find(e => e.id === d.id); if (!ev) return close(); if (ev.rep) open('scope', {}, { ev, occ: d.occ, del: true }); else commit(removeSeries(ev, d.occ, 'all'), 'Gelöscht'); },
+  scope: el => { const s = ui.sheet, v = el.dataset.v; if (s.del) commit(removeSeries(s.ev, s.occ, v), 'Gelöscht'); else commit(editSeries(s.ev, s.occ, s.patch, v), 'Gespeichert', s.patch.day); },
+  wd: el => { const d = ui.sheet.d, w = +el.dataset.w; d.wd = d.wd.includes(w) ? d.wd.filter(x => x !== w) : d.wd.concat(w); paintSheet(); },
+  pick: el => { const s = ui.sheet; if (s.t === 'quick') { s.d.over.area = el.dataset.id; $('#qprev').innerHTML = quickPrev(); } else { s.d.area = el.dataset.id; paintSheet(); } },
+  seg: el => { const { k, v } = el.dataset; if (k === 'type') { ui.sheet.d.over.type = v; $('#qprev').innerHTML = quickPrev(); } else { store.setCfg('look', v); paintAreas(); paintSheet(); } },
+  /* Pausen gelten für die ganze Serie und werden sofort gespeichert */
+  'pause-add': () => { const d = ui.sheet.d; if (!isDay(d.pFrom) || !isDay(d.pTo) || d.pTo < d.pFrom) return fail('Wähle für die Pause ein gültiges Von und Bis.'); d.pauses = d.pauses.concat({ from: d.pFrom, to: d.pTo }); d.pFrom = d.pTo = ''; pauseSave(d, 'Pause eingetragen'); },
+  'pause-del': el => { const d = ui.sheet.d; d.pauses = d.pauses.filter((_, i) => i !== +el.dataset.i); pauseSave(d, 'Pause entfernt'); },
+  tick: el => { const t = store.tasks.find(x => x.id === el.dataset.id); if (!t) return; const done = !t.done; if (!done) ui.cheer = 0; else cheer('Erledigt! „' + t.title.slice(0, 40) + '“ ist weg. 🎉'); store.put({ tasks: [{ ...t, done, doneAt: done ? Date.now() : 0 }] }); toast(done ? 'Erledigt' : 'Wieder offen', true); },
+  task: el => { const t = store.tasks.find(x => x.id === el.dataset.id); if (t) open('task', { id: t.id, title: t.title, area: t.area, due: t.due, prio: String(t.prio), note: t.note }); },
+  'task-save': () => { const d = ui.sheet.d; if (!d.title.trim()) return fail('Gib einen Titel ein.'); const o = store.tasks.find(x => x.id === d.id) || { id: uid(), done: false, doneAt: 0 }; store.put({ tasks: [{ ...o, title: d.title.trim(), area: d.area, due: isDay(d.due) ? d.due : '', prio: +d.prio, note: d.note.trim() }] }); close(); toast('Gespeichert', true); },
+  'task-del': () => { store.put({ tasks: [{ id: ui.sheet.d.id, del: true }] }); close(); toast('Gelöscht', true); },
+  gym: el => { const from = el.dataset.day, x = store.cfg('gx:' + from, null), t = (x && x.s ? x : gymTimes()[dow(from)]) || {}; open('gym', { from, done: !!el.dataset.done, to: x && x.to || from, s: t.s || '', e: t.e || '', all: !t.s, has: !!x }); },
+  'gym-save': () => {
+    const d = ui.sheet.d; if (!isDay(d.to) || !isTime(d.s) || !isTime(d.e) || d.e <= d.s) return fail('Wähle Datum, Beginn und ein späteres Ende.');
+    const core = []; if (d.all) core.push({ id: 'gymTimes', val: { ...gymTimes(), [dow(d.from)]: { s: d.s, e: d.e } } });
+    core.push({ id: 'gx:' + d.from, val: d.all && d.to === d.from ? null : { to: d.to, s: d.s, e: d.e } }); store.put({ core }); close(); toast('Gespeichert', true);
+  },
+  'gym-hide': () => { store.put({ core: [{ id: 'gx:' + ui.sheet.d.from, val: { hide: true } }] }); close(); toast('Training ausgeblendet', true); },
+  'gym-reset': () => { store.put({ core: [{ id: 'gx:' + ui.sheet.d.from, val: null }] }); close(); toast('Zurückgesetzt', true); },
+  gymtimes: () => { const t = gymTimes(), d = {}; for (let w = 0; w < 7; w++) { d['s' + w] = t[w] ? t[w].s : ''; d['e' + w] = t[w] ? t[w].e : ''; } open('gymtimes', d); },
+  'gymtimes-save': () => { const d = ui.sheet.d, o = {}; for (let w = 0; w < 7; w++) { const s = d['s' + w], e = d['e' + w]; if (!s && !e) continue; if (!isTime(s) || !isTime(e) || e <= s) return fail('Jeder Tag braucht einen Beginn und ein späteres Ende.'); o[w] = { s, e }; } store.setCfg('gymTimes', o); close(); toast('Gespeichert'); },
+  areas: () => open('areas'), area: el => { const a = area(el.dataset.id); open('area', { id: a.id, name: a.name, color: a.color, goal: a.goal || '' }); },
+  color: el => { ui.sheet.d.color = el.dataset.v; paintSheet(); },
+  'area-save': () => { const d = ui.sheet.d; store.setCfg('area:' + d.id, { name: d.name.trim(), color: d.color, goal: +String(d.goal).replace(',', '.') || 0 }); paintAreas(); open('areas'); },
+  look: () => open('look'), reminders: () => open('reminders'), 'rem-ask': async () => { const r = await plan(true); toast(r === 'ok' ? 'Erinnerungen sind an' : 'Benachrichtigungen sind in Android ausgeschaltet'); },
+  filter: el => { const i = el.dataset.id; ui.off.has(i) ? ui.off.delete(i) : ui.off.add(i); const c = $('.chips').scrollLeft; render(); $('.chips').scrollLeft = c; },
+  cal: el => { ui.cal = el.dataset.v; render(); }, day: el => { ui.day = el.dataset.day; render(); },
+  'cal-nav': el => { ui.day = step(ui.day, +el.dataset.n); render(); }, 'bil-nav': el => { ui.bil = addDays(ui.bil, 7 * el.dataset.n); render(); },
+  'show-done': () => { ui.done = !ui.done; render(); },
+  ham: () => { ui.ham++; ui.cheer = 0; render(); const h = $('.ham'); if (h && !RM()) { h.classList.remove('cheer'); h.classList.add('hop'); } },
+  account: () => open('account', { email: '', pw: '' }), 'sync-now': () => { sync(); toast('Wird abgeglichen'); close(); },
+  'sync-pick': el => { X.sync.ask = ''; const v = el.dataset.v; close(); sync(v); },
+  logout: () => { X.cloud.signOut(); X.up = emptyUp(); wr('planer.up', X.up); X.sync = { st: '', err: '', ask: '' }; close(); toast('Abgemeldet'); },
+  google, old: () => open('old'), 'old-save': () => { const o = importOld(X.up), have = new Set(store.d.events.concat(store.d.tasks).map(x => x.id)), f = l => l.filter(x => !have.has(x.id)); store.put({ events: f(o.events), tasks: f(o.tasks), core: [{ id: 'oldDone', val: true }] }); close(); toast('Übernommen', true); },
+  'old-no': () => { store.setCfg('oldDone', true); close(); },
+  export: backup, import: () => $('#file').click()
+};
+function pauseSave(d, msg) { const ev = store.events.find(e => e.id === d.id); if (ev) store.put({ events: [{ ...ev, pauses: d.pauses }] }); ui.sheet.err = ''; paintSheet(); toast(msg); }
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (el) { const f = ACT[el.dataset.act]; if (el.dataset.act === 'undo') $('#toast').hidden = true; if (f) f(el, e); return; }
+  const a = e.target.closest('nav a'); if (a) { e.preventDefault(); const t = a.hash.slice(1); if (t === 'cal' && ui.tab !== 'cal') ui.day = today(); go(t); }
+});
+document.addEventListener('input', e => {
+  const el = e.target, k = el.dataset && el.dataset.d; if (!k || !ui.sheet) return;
+  ui.sheet.d[k] = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'text') { $('#qprev').innerHTML = quickPrev(); return; }
+  if (k === 'start' && isTime(el.value) && $('[data-d=end]') && !ui.sheet.d.end) { ui.sheet.d.end = $('[data-d=end]').value = toTime(toMin(el.value) + 60); }
+  if (k === 'day' && ui.sheet.t === 'ev' && isDay(el.value) && !ui.sheet.d.id && ui.sheet.d.wd.length === 1) ui.sheet.d.wd = [dow(el.value)];
+  if (el.dataset.re) paintSheet();
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.cfg) store.setCfg(el.dataset.cfg, el.checked);
+  if (el.dataset.rem) { const off = new Set(store.cfg('remOff', ['gym'])); el.checked ? off.delete(el.dataset.rem) : off.add(el.dataset.rem); store.setCfg('remOff', [...off]); }
+  if (el.id === 'file' && el.files[0]) el.files[0].text().then(t => { const n = store.import(t); paintAreas(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' importiert', true); }).catch(x => toast(x.message)).finally(() => { el.value = ''; });
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const s = ui.sheet; if (!s || s.t !== 'account' || s.busy) return;
+  await login(() => X.cloud.signIn(s.d.email.trim(), s.d.pw));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.id === 'q') quickSave(); });
+let tx = null;
+document.addEventListener('touchstart', e => { tx = e.target.closest('#swipe') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTouches[0].clientX - tx[0], dy = e.changedTouches[0].clientY - tx[1]; tx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { ui.day = step(ui.day, dx < 0 ? 1 : -1); render(); } }, { passive: true });
+
+/* ---------- Konto ---------- */
+async function login(fn) {
+  const s = ui.sheet; s.busy = true; s.err = ''; paintSheet();
+  try { await fn(); s.busy = false; if (ui.sheet === s) close(); toast('Angemeldet'); sync(); } catch (x) { s.busy = false; if (ui.sheet === s) { s.err = x.message === 'cancel' ? '' : x.message; paintSheet(); } }
+}
+let gis = null;
+const gisLoad = () => gis || (gis = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = ok; s.onerror = () => { gis = null; no(new Error('Google lädt nicht. Prüfe die Internetverbindung.')); }; document.head.append(s); }));
+function google() {
+  login(async () => {
+    if (native()) {
+      let r; try { r = await window.Capacitor.Plugins.PlanerNative.googleSignIn({ clientId: G_CID }); } catch (e) { throw new Error(e.code === 'CANCEL' ? 'cancel' : e.code === 'NONE' ? 'Auf dem Handy ist kein Google-Konto eingerichtet.' : 'Google ist für diese App noch nicht freigeschaltet. Nutze E-Mail und Passwort oder folge der Anleitung im README.'); }
+      return X.cloud.signInGoogle('id_token=' + encodeURIComponent(r.idToken));
+    }
+    await gisLoad();
+    const tk = await new Promise((ok, no) => window.google.accounts.oauth2.initTokenClient({ client_id: G_CID, scope: 'openid email profile', callback: t => (t && t.access_token ? ok(t.access_token) : no(new Error('Google-Anmeldung fehlgeschlagen.'))), error_callback: e => no(new Error(e && e.type === 'popup_closed' ? 'cancel' : 'Das Google-Fenster ließ sich nicht öffnen.')) }).requestAccessToken({ prompt: 'select_account' }));
+    await X.cloud.signInGoogle('access_token=' + encodeURIComponent(tk));
+  });
+}
+let again = false;
+async function sync(choice) {
+  const S = X.sync, c = X.cloud; if (!c.auth) return;
+  if (S.busy) { again = true; return; }
+  const id = c.auth.uid, last = rd('planer.uid', '');
+  if (last !== id && !choice && PARTS.some(p => store.d[p].length)) { S.ask = '1'; render(); if (!ui.sheet) open('account', { email: '', pw: '' }); return; }
+  S.busy = true; render(); const same = () => c.auth && c.auth.uid === id;
+  try {
+    const R = await Promise.all(PARTS.map(p => c.readOwn(p))); if (!same()) return;
+    const push = {}, next = {}; let pulled = 0;
+    PARTS.forEach((p, i) => { const m = merge(choice === 'cloud' ? [] : store.d[p], R[i]); next[p] = m.list; push[p] = m.push; pulled += m.pulled; });
+    if (pulled || choice === 'cloud') { if (!store.replace(next)) throw new Error('Der Speicher auf dem Gerät ist voll.'); paintAreas(); }
+    wr('planer.uid', id); await c.write(push); if (!same()) return;
+    const up = await pull(c, X.up, today()); if (!same()) return;
+    X.up = up; wr('planer.up', X.up); S.err = ''; S.st = 'ok'; if (pulled) plan();
+  } catch (e) { if (e.offline) { S.st = 'off'; S.err = ''; } else { S.err = e.message || 'Abgleich fehlgeschlagen.'; } } finally { S.busy = false; render(); if (again) { again = false; later(500); } }
+}
+let tm = 0; const later = ms => { clearTimeout(tm); tm = setTimeout(sync, ms); };
+
+/* ---------- Backup und Erinnerungen ---------- */
+async function backup() {
+  const name = 'planer-backup-' + today() + '.json', text = store.export();
+  try {
+    if (native()) { const P = window.Capacitor.Plugins, f = await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' }); await P.Share.share({ title: name, files: [f.uri] }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { if (!/cancel/i.test(e.message || '')) toast('Export fehlgeschlagen'); }
+}
+let pt = 0;
+const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym'])), ask).catch(() => 'err');
+const planSoon = () => { if (canRemind()) { clearTimeout(pt); pt = setTimeout(plan, 1200); } };
+
+/* ---------- Start ---------- */
+X.cloud = new Cloud(rd('planer.auth', null), a => { if (a) wr('planer.auth', a); else localStorage.removeItem('planer.auth'); });
+store.onChange = ok => { render(); if (!ok) toast('Speichern fehlgeschlagen: Der Speicher ist voll.'); later(2500); planSoon(); };
+paintAreas(); go('today');
+if (store.bad) toast('Die gespeicherten Daten waren beschädigt. Eine Kopie wurde aufgehoben.');
+addEventListener('storage', e => { if (e.key === 'planer.v1') { store.load(); paintAreas(); render(); } });
+addEventListener('online', () => later(300));
+addEventListener('offline', () => { if (X.cloud.auth) { X.sync.st = 'off'; render(); } });
+let day0 = today();
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); });
+setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); }, 60000);
+sync(); planSoon();
+if (canRemind() && store.events.length) plan(true);
+if ('serviceWorker' in navigator && !native() && isSecureContext) navigator.serviceWorker.register('sw.js');

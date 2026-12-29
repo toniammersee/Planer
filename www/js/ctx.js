@@ -1,0 +1,55 @@
+/* Gemeinsamer Zustand der Oberfläche und daraus abgeleitete Daten */
+import { Store } from './store.js';
+import { emptyUp, gymItems } from './upcurve.js';
+import { itemsOn, sortItems, nextOcc, areaMinutes } from './events.js';
+import { AREAS, COLORS } from './areas.js';
+import { ymd, nowMin, addDays, isDay } from './dates.js';
+
+export const VERSION = '1.0.0';
+export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+export const store = new Store(localStorage);
+export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), cloud: null, sync: { st: '', err: '', ask: '' } };
+export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
+
+export const today = () => ymd(new Date());
+export const minNow = () => nowMin(new Date());
+export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
+export function area(id) {
+  const a = AREAS.find(x => x[0] === id) || AREAS[7], c = store.cfg('area:' + a[0], {}) || {};
+  return { id: a[0], name: String(c.name || a[1]).slice(0, 24), color: COLORS[c.color] ? c.color : a[2], goal: Math.max(0, Math.min(168, +c.goal || 0)) };
+}
+export const areas = () => AREAS.map(a => area(a[0]));
+export const gymTimes = () => store.cfg('gymTimes', {});
+const moves = () => store.d.core.filter(c => !c.del && c.id.startsWith('gx:') && c.val && isDay(c.val.to)).map(c => ({ from: c.id.slice(3), ...c.val }));
+export function dayItems(day) {
+  return sortItems(itemsOn(store.events, day).concat(gymItems(X.up, day, today(), gymTimes(), d => store.cfg('gx:' + d, null), moves())));
+}
+export const shown = l => l.filter(i => !ui.off.has(i.area));
+export function weekMinutes(start) {
+  const sum = {};
+  for (let i = 0; i < 7; i++) { const m = areaMinutes(dayItems(addDays(start, i))); for (const k in m) sum[k] = (sum[k] || 0) + m[k]; }
+  return sum;
+}
+export const exams = () => { const t = today(), max = addDays(t, 30); return store.events.filter(e => e.kind).map(e => ({ ev: e, title: e.title, kind: e.kind, day: nextOcc(e, t, 31) })).filter(x => x.day && x.day <= max).sort((a, b) => (a.day < b.day ? -1 : 1)); };
+export const sortTasks = l => l.sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : b.prio - a.prio || (a.title < b.title ? -1 : 1));
+
+const P = {
+  today: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  tasks: '<path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>', stats: '<path d="M5 20v-7M12 20V4M19 20v-10"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+  schule: '<path d="M6 20V10a6 6 0 0 1 12 0v10zM9.5 4.5V3h5v1.5M6 14h12M10 14v2.5h4V14"/>', gym: '<path d="M3 12h1.5M19.500 12H21M7.500 12h9M4.500 9v6M7.500 6.500v11M16.500 6.500v11M19.500 9v6"/>',
+  freunde: '<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500a6 6 0 0 1 12 0M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.300a6 6 0 0 1 3.500 5.200"/>', freundin: '<path d="M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z"/>',
+  arbeit: '<rect x="3.500" y="7.500" width="17" height="12" rx="2.500"/><path d="M9 7.500V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.500M3.500 12.500h17"/>', volley: '<circle cx="12" cy="12" r="8.500"/><path d="M12 12c0-4 2-7 5-8M12 12c-3.500 2-7 2-8.300 0M12 12c3.500 2 5.500 5 4.500 7.500M8 4.500c-1.500 2.500-1 5.500 4 7.500"/>',
+  familie: '<path d="M4 11l8-7 8 7v9H4zM12 17.500s-3-1.800-3-3.700a1.600 1.600 0 0 1 3-.8 1.600 1.600 0 0 1 3 .8c0 1.900-3 3.700-3 3.700z"/>', sonst: '<circle cx="6" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18" cy="12" r="1.300"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>', cloud: '<path d="M7 18.500a4 4 0 0 1-.5-8A6 6 0 0 1 18 11.500a3.500 3.500 0 0 1-.5 7z"/>', save: '<path d="M12 4v10M8 10.500l4 4 4-4M5 19.500h14"/>', moon: '<path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500z"/>', tag: '<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.500" cy="8.500" r="1"/>'
+};
+export const ic = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || P.sonst) + '</svg>';
+export const cv = id => '--c:var(--a-' + area(id).id + ')';
+export function paintAreas() {
+  const light = store.cfg('look', 'dark') === 'light', r = document.documentElement;
+  r.dataset.theme = light ? 'light' : 'dark';
+  areas().forEach(a => r.style.setProperty('--a-' + a.id, COLORS[a.color][light ? 1 : 0]));
+  document.querySelector('meta[name=theme-color]').content = light ? '#F1EFF7' : '#08070F';
+}

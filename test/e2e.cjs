@@ -1,0 +1,87 @@
+/* Klickt die App in einem echten Browser durch. Uhrzeit und Konto sind nachgestellt, Daten erfunden. */
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert/strict');
+const www = path.join(__dirname, '..', 'www'), shots = path.join(__dirname, 'shots'); fs.mkdirSync(shots, { recursive: true });
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/json' };
+const srv = http.createServer((q, r) => { const f = path.join(www, q.url.split(/[?#]/)[0] === '/' ? 'index.html' : q.url.split(/[?#]/)[0]); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'text/plain' }); r.end(d); }); });
+const NOW = new Date(2026, 2, 4, 12, 10); // Mittwoch
+const ms = (d, h, m = 0) => +new Date(2026, 2, d, h, m);
+const S = v => ({ stringValue: v }), chunk = o => ({ fields: { r: { mapValue: { fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { mapValue: { fields: { v: S(JSON.stringify(v)) } } }])) } }, rev: S('x') } });
+
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const url = 'http://localhost:' + srv.address().port + '/';
+  const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'de-DE', timezoneId: 'Europe/Berlin', hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  ctx.setDefaultTimeout(4000); const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  await p.clock.install({ time: NOW });
+  /* Nachgestelltes Konto */
+  const own = {}, writes = []; let online = true;
+  const DB = { head: { fields: { chunks: { mapValue: { fields: { core: S('1'), templates: S('1'), events: S('1'), 'workouts_2026-03': S('1'), meals_x: S('1') } } } } },
+    c_core: chunk({ plan: { 1: 'a', 3: 'b', 5: 'a' }, settings: { hamName: 'Flitzi', hamFur: 'grau', cos: { ham: 'cap' } } }), c_templates: chunk({ ia: { id: 'a', name: 'Push' }, ib: { id: 'b', name: 'Pull' } }),
+    c_events: chunk({ i1: { id: '1', title: 'Altes Training', cat: 'volley', day: '2026-03-03', time: '19:00', end: '21:00', rep: 'weekly' } }), 'c_workouts_2026-03': chunk({ i9: { id: '9', day: '2026-03-02', start: ms(2, 14), end: ms(2, 15, 30), name: 'Push' } }) };
+  await ctx.route(/googleapis\.com/, async r => {
+    if (!online) return r.abort(); const u = decodeURIComponent(r.request().url()), J = (o, s = 200) => r.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
+    if (u.includes('signInWithPassword')) return r.request().postDataJSON().password === 'richtig' ? J({ localId: 'uid1', email: 'test@example.com', idToken: 't', refreshToken: 'r', expiresIn: '3600' }) : J({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }, 400);
+    if (u.endsWith(':commit')) { r.request().postDataJSON().writes.forEach(w => { const n = w.update.name.split('/').pop(); writes.push(w.update.name); own[n] = own[n] || { fields: { r: { mapValue: { fields: {} } } } }; Object.assign(own[n].fields.r.mapValue.fields, w.update.fields.r.mapValue.fields); }); return J({}); }
+    assert.equal(r.request().method(), 'GET'); const id = u.split('/').pop();
+    if (u.includes('/pub/')) return J({ fields: { lv: { integerValue: '12' }, st: { integerValue: '5' }, ts: { integerValue: String(+NOW) } } });
+    const d = own[id] || DB[id]; return d ? J(d) : J({ error: { message: 'NOT_FOUND' } }, 404);
+  });
+  const shot = n => p.screenshot({ path: path.join(shots, n + '.png') }), T = s => p.locator(s).innerText(), act = a => p.locator((a === 'close' ? '.sheet ' : '') + '[data-act="' + a + '"]').first().click(), tab = t => p.click('nav a[href="#' + t + '"]');
+  const quick = async t => { await p.click('#fab'); await p.fill('#q', t); }, add = async t => { await quick(t); await act('q-save'); };
+  let n = 0; const ok = m => { n++; console.log('✓ ' + m); };
+
+  await p.goto(url); await p.waitForSelector('.hamc'); await shot('01-leer');
+  assert.equal(await p.locator('nav a').nth(2).innerText(), 'Heute'); assert.match(await T('main'), /Mittwoch, 4\. März/); ok('Start auf Heute, Heute in der Mitte');
+
+  await quick('Volleyball Mi 19–21 jede Woche'); assert.match(await T('#qprev'), /Volleyball/); assert.match(await T('#qprev'), /jede Woche Mi/); await shot('02-schnell'); await act('q-save');
+  await add('Schule Mo-Fr 8-13'); await add('Mathe Klausur 10.3.'); await add('Aufgabe Vokabeln bis heute'); await add('Zimmer aufräumen wichtig'); await add('Essen mit Oma So 12-14'); await add('Arbeit Do 14-18'); await add('Kino mit Freunden Sa 20-23');
+  await tab('today'); assert.match(await T('main'), /frei ab 13:00 bis 19:00|frei bis 19:00/); assert.match(await T('main'), /in 6 Tagen/); assert.match(await T('.hamb'), /Volleyball/); ok('Schnelleingabe, Lücken, Countdown, Hamster');
+  await p.waitForTimeout(200); await p.locator('#toast').evaluate(e => { e.hidden = true; }); await shot('03-heute');
+
+  await p.click('.tk-c'); assert.match(await T('main'), /1 von 1/); assert.match(await T('.hamb'), /Erledigt/); await p.click('#toast button'); assert.match(await T('main'), /0 von 1/); ok('Aufgabe abhaken und rückgängig');
+
+  await add('<img src=x onerror=alert(1)> "Test" Do 9-10'); await tab('cal'); await p.click('[data-day="2026-03-05"].' + 'x, .wk-h [data-day="2026-03-05"]'); assert.match(await T('main'), /<img src=x/); assert.equal(await p.locator('main img').count(), 0); ok('Sonderzeichen im Titel sind harmlos');
+  assert.ok(await p.locator('.bl.clash').count() >= 2); ok('Überschneidung markiert');
+  const box = async s => { const r = await p.locator(s).first().boundingBox(); return r.x + r.width / 2; };
+  for (const i of [0, 3, 6]) assert.ok(Math.abs(await box('.wk-h button:nth-of-type(' + (i + 1) + ')') - await box('.wk-d >> nth=' + i)) < 3, 'Spalte ' + i); ok('Wochenspalten stehen unter dem richtigen Tag'); await shot('04-woche');
+
+  // Serie: nur diesen ändern
+  await p.locator('.ag', { hasText: 'Schule' }).first().click(); await p.fill('[data-d=end]', '11:00'); await act('ev-save'); await shot('05-serie'); await p.click('[data-act=scope][data-v=one]');
+  assert.match(await T('main'), /08:00\s*11:00/); await p.click('.wk-h [data-day="2026-03-06"]'); assert.match(await T('main'), /08:00\s*13:00/); ok('Nur einen Termin der Serie ändern');
+  await p.locator('.ag', { hasText: 'Schule' }).first().click(); await p.fill('[data-d=pFrom]', '2026-03-09'); await p.fill('[data-d=pTo]', '2026-03-13'); await act('pause-add'); await shot('06-termin'); await act('close');
+  await p.waitForTimeout(50); await p.click('[data-act=cal-nav][data-n="1"]'); assert.doesNotMatch(await T('main .agenda'), /Schule/); await p.click('[data-act=cal-nav][data-n="1"]'); assert.match(await T('main .agenda'), /Schule/); ok('Pause setzt die Serie aus');
+  await p.locator('.ag', { hasText: 'Schule' }).first().click(); await act('ev-del'); await p.click('[data-act=scope][data-v=from]'); assert.doesNotMatch(await T('main .agenda'), /Schule/); await p.click('#toast button'); assert.match(await T('main .agenda'), /Schule/); ok('Ab hier löschen und rückgängig');
+  await act('go-today'); await p.click('[data-act=cal][data-v=month]'); await shot('07-monat'); await p.click('.chip[data-id=schule]'); assert.doesNotMatch(await T('main .agenda'), /Schule/); await p.click('.chip[data-id=schule]'); ok('Monat und Filter');
+
+  // Zurück-Taste schließt nur das Sheet
+  await p.click('#fab'); await p.goBack(); assert.equal(await p.locator('.sheet').count(), 0); assert.match(await T('main'), /Kalender/); ok('Zurück schließt das Fenster');
+  await p.click('#fab'); await act('q-save'); assert.match(await T('.sheet'), /Tippe ein/); await p.fill('#q', 'Lauf Fr 7-8'); await act('q-more'); await p.fill('[data-d=end]', '07:00'); await act('ev-save'); assert.match(await T('.sheet'), /gleich/); await act('close'); await p.waitForTimeout(50); ok('Fehlermeldungen in Formularen');
+
+  await tab('tasks'); assert.match(await T('main'), /Ohne Datum/); await shot('08-aufgaben');
+  await tab('stats'); await shot('09-bilanz'); assert.match(await T('main'), /Std\. verplant/);
+  await tab('profile'); await act('areas'); await p.click('[data-act=area][data-id=familie]'); await p.fill('[data-d=goal]', '5'); await act('area-save'); await act('close'); await p.waitForTimeout(50); await tab('stats'); assert.match(await T('main'), /Familie kommt zu kurz: 2 von 5/); ok('Wochenziel in der Bilanz');
+
+  // Konto
+  await tab('profile'); await act('account'); await p.fill('[data-d=email]', 'test@example.com'); await p.fill('[data-d=pw]', 'falsch'); await p.click('#login [type=submit]'); await p.waitForSelector('.err'); assert.match(await T('.err'), /stimmt nicht/);
+  await p.fill('[data-d=pw]', 'richtig'); await p.click('#login [type=submit]'); await p.waitForSelector('[data-act=sync-pick]'); await shot('10-konto'); await p.click('[data-v=merge]'); await p.waitForSelector('.sync.ok');
+  assert.ok(writes.length && writes.every(w => /\/users\/uid1\/gt\/c_planer_(core|events|tasks)$/.test(w))); ok('Anmelden und zusammenführen, nur eigene Dokumente geschrieben');
+  assert.match(await T('main'), /Flitzi/); await shot('11-profil'); await act('old'); assert.match(await T('.sheet'), /Altes Training/); await act('old-save'); ok('Hamster aus Upcurve, alte Einträge übernommen');
+  await p.waitForTimeout(50); await tab('today'); assert.match(await T('main'), /Pull/); await p.locator('.ag', { hasText: 'Pull' }).click(); await p.fill('[data-d=s]', '14:00'); await p.fill('[data-d=e]', '15:30'); await act('gym-save'); assert.match(await T('main'), /14:00\s*15:30/); await p.locator('#toast').evaluate(e => { e.hidden = true; }); await shot('12-heute-konto'); ok('Geplantes Training mit Uhrzeit');
+  await tab('cal'); await p.click('[data-act=cal][data-v=week]'); await p.click('.wk-h [data-day="2026-03-02"]'); assert.match(await T('main .agenda'), /erledigt/); await shot('13-woche-konto'); ok('Erledigtes Training aus Upcurve');
+
+  online = false; await add('Offline Termin heute 22-23'); await p.clock.runFor(4000); await p.waitForSelector('.sync.off'); await p.reload(); await p.waitForSelector('.hamc'); assert.match(await T('main'), /Offline Termin/); online = true; await p.clock.runFor(61000); await p.waitForSelector('.sync.ok'); assert.ok(JSON.stringify(own.c_planer_events).includes('Offline Termin')); ok('Offline eintragen, später nachgeholt');
+
+  // Zweites Gerät
+  const c2 = await b.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin' }); await c2.route(/googleapis\.com/, r => r.fallback()); const auth = await p.evaluate(() => localStorage.getItem('planer.auth')); const own2 = JSON.stringify(own);
+  await c2.route(/googleapis\.com/, r => { const id = decodeURIComponent(r.request().url()).split('/').pop(), d = JSON.parse(own2)[id] || DB[id]; return r.fulfill({ status: d ? 200 : 404, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(d || {}) }); });
+  const p2 = await c2.newPage(); await p2.clock.install({ time: NOW }); await p2.addInitScript(a => localStorage.setItem('planer.auth', a), auth); await p2.goto(url); await p2.waitForSelector('.sync.ok'); assert.match(await p2.locator('main').innerText(), /Offline Termin/); await c2.close(); ok('Zweites Gerät bekommt die Termine');
+
+  await tab('profile'); await act('look'); await p.click('[data-k=look][data-v=light]'); await act('close'); await p.waitForTimeout(50); await tab('today'); await shot('14-hell');
+  const dl = p.waitForEvent('download'); await tab('profile'); await act('export'); const f = await (await dl).path(); assert.ok(JSON.parse(fs.readFileSync(f)).events.length > 5); await p.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') }); await p.waitForFunction(() => /keine Backup/.test(document.querySelector('#toast').textContent)); ok('Backup');
+
+  for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 700 }); for (const t of ['cal', 'tasks', 'today', 'stats', 'profile']) { await tab(t); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t + ' läuft bei ' + w + ' über'); } } ok('Kein seitliches Überlaufen ab 320 px');
+  // Web-App startet ohne Netz und lässt fremde Caches (Upcurve) in Ruhe
+  const c3 = await b.newContext(), p3 = await c3.newPage(); await p3.goto(url); await p3.evaluate(async () => { await caches.open('gt-v1'); await caches.open('planer-alt'); await navigator.serviceWorker.ready; }); await p3.waitForFunction(() => !!navigator.serviceWorker.controller); await c3.setOffline(true); await p3.reload(); await p3.waitForSelector('.hamc');
+  assert.ok((await p3.evaluate(() => caches.keys())).includes('gt-v1')); await c3.close(); ok('Web-App startet ohne Internet');
+  const real = errs.filter(e => !/Failed to load resource/.test(e)); assert.deepEqual(real, []); ok('Keine Fehler in der Konsole');
+  console.log(n + ' Abläufe geprüft'); await b.close(); srv.close();
+})().catch(e => { console.error('✗', e.message.slice(0, 1500), e.stack.split('\n').filter(l => /e2e/.test(l))[0]); process.exit(1); });
