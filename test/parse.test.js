@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseQuick } from '../www/js/parse.js';
+const NOW = new Date(2026, 2, 4, 12, 0); // Mittwoch, 4. März 2026, 12 Uhr
+const T = (text, want, now = NOW) => test(text, () => { const r = parseQuick(text, now); for (const k in want) assert.deepEqual(r[k], want[k], k + ' ' + JSON.stringify(r)); });
+const W = (wd, n = 1) => ({ f: 'weekly', wd, n, until: '' });
+
+T('Volleyball Fr 18–20 jede Woche', { type: 'event', title: 'Volleyball', area: 'volley', day: '2026-03-06', start: '18:00', end: '20:00', rep: W([5]) });
+T('Kino morgen 20 Uhr', { type: 'event', title: 'Kino', area: 'sonst', day: '2026-03-05', start: '20:00', end: '21:00', rep: null });
+T('Mathe Klausur 14.1.', { type: 'event', title: 'Mathe Klausur', area: 'schule', kind: 'exam', day: '2027-01-14', start: '' });
+T('Aufgabe Englisch Vokabeln bis Do', { type: 'task', title: 'Englisch Vokabeln', area: 'schule', day: '2026-03-05' });
+T('Mathe Seite 8–13', { type: 'task', title: 'Mathe Seite 8-13', start: '' });
+T('Mathe S. 42 Nr. 3 bis morgen', { title: 'Mathe S. 42 Nr. 3', day: '2026-03-05', start: '' });
+T('Schule Mo–Fr 8–13', { area: 'schule', rep: W([1, 2, 3, 4, 5]), day: '2026-03-05', start: '08:00', end: '13:00' });
+T('Gym Di und Do 17:30-19:00', { area: 'gym', rep: W([2, 4]), day: '2026-03-05', start: '17:30', end: '19:00', title: 'Gym' });
+T('Arbeit Mi 14 bis 18 Uhr', { area: 'arbeit', day: '2026-03-04', start: '14:00', end: '18:00' });
+T('Arbeit Mi 10-11', { day: '2026-03-11' });
+T('Party Sa 22-3', { area: 'freunde', start: '22:00', end: '03:00', day: '2026-03-07' });
+T('Schule Ferien 24.12.–6.1.', { day: '2026-12-24', dayEnd: '2027-01-06', start: '' });
+T('Urlaub 3.–10.8.', { day: '2026-08-03', dayEnd: '2026-08-10', title: 'Urlaub' });
+T('Zahnarzt am 14. April um 8.30 Uhr', { day: '2026-04-14', start: '08:30', end: '09:30', title: 'Zahnarzt' });
+T('Essen mit Mama heute 19 Uhr', { area: 'familie', day: '2026-03-04', start: '19:00', title: 'Essen mit Mama' });
+T('Date mit Freundin Sa halb 8', { area: 'freundin', start: '07:30', title: 'Date mit Freundin' });
+T('Zimmer aufräumen wichtig', { type: 'task', prio: 1, title: 'Zimmer aufräumen', day: '' });
+T('Lernen alle zwei Wochen Mo 15 Uhr', { rep: W([1], 2), start: '15:00' });
+T('Nächste Woche Mo Friseur 16 Uhr', { day: '2026-03-09', title: 'Friseur' });
+T('So machen wir das morgen', { title: 'So machen wir das', rep: null }, NOW);
+T('Referat Abgabe 31.2.', { type: 'task', day: '', title: 'Referat Abgabe 31.2.' });
+T('Referat Abgabe Fr 6.3.', { kind: 'due', day: '2026-03-06', title: 'Referat Abgabe' });
+T('dehnen täglich 21:15', { rep: { f: 'daily', wd: [], n: 1, until: '' }, start: '21:15', title: 'Dehnen' });
+T('Joggen 7 Uhr', { day: '2026-03-05', start: '07:00' });
+T('Handytarif 14.1. 10 Uhr', { day: '2027-01-14', start: '10:00', title: 'Handytarif' });
+T('Test 29.2.', { day: '2028-02-29' });
+T('', { type: 'task', title: '' });
+T('<img src=x onerror=1> Fr', { title: '<img src=x onerror=1>' });

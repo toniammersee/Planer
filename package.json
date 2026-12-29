@@ -1,0 +1,12 @@
+{
+  "name": "planer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kalender und Planer fürs Handy",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "e2e": "node test/e2e.js",
+    "start": "python3 -m http.server 8770 --directory www"
+  }
+}
