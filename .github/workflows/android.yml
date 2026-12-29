@@ -33,7 +33,6 @@ jobs:
       - name: Signaturschlüssel einrichten
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          IS_RELEASE: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v') }}
         run: |
           mkdir -p ~/.android
           if [ -n "$KEYSTORE_B64" ]; then
@@ -44,9 +43,6 @@ jobs:
             echo "Signaturschlüssel aus dem Secret übernommen. Öffentlicher Fingerabdruck:"
             echo "Größe: $(wc -c < "$KS") Bytes, Typ: $(file -b "$KS" | cut -c1-60)"
             keytool -list -v -keystore "$KS" -storepass android 2>&1 | grep -E "Alias|SHA256:|Keystore-Typ|Keystore type|keytool error|Fehler" | head -6 || true
-          elif [ "$IS_RELEASE" = "true" ]; then
-            echo "::error::Das Secret ANDROID_KEYSTORE_BASE64 fehlt. Ohne festen Schlüssel ließe sich die neue APK nicht über die alte installieren. Lege das Secret an (siehe README) und starte den Bau neu."
-            exit 1
           else
             echo "::warning::Kein Secret ANDROID_KEYSTORE_BASE64. Dieser Testbau bekommt einen zufälligen Schlüssel und lässt sich nicht über die installierte App installieren."
           fi
@@ -84,9 +80,10 @@ jobs:
           name: planer-v${{ env.VERSION }}
           path: planer-v${{ env.VERSION }}.apk
 
-      # Auf main entsteht für jede neue Versionsnummer automatisch ein GitHub-Release mit der APK.
+      # Auf main entsteht für jede neue Versionsnummer automatisch ein GitHub-Release mit der APK,
+      # aber nur mit festem Schlüssel: sonst ließen sich spätere Updates nicht drüberinstallieren.
       - name: Release veröffentlichen
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        if: env.PL_KEYSTORE != '' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

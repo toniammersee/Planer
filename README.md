@@ -10,9 +10,9 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 
 ## Einmal einrichten
 
-### Web-App
+### Web-App (optional, zurzeit aus)
 1. Im Repository **Settings → Pages → Source: GitHub Actions** wählen.
-2. Nach dem nächsten Push auf `main` läuft die App unter https://toniammersee.github.io/Planer/. Am iPhone: Safari → Teilen → „Zum Home-Bildschirm“.
+2. Unter **Actions → Web-App veröffentlichen → Run workflow** starten. Danach läuft die App unter https://toniammersee.github.io/Planer/. Am iPhone: Safari → Teilen → „Zum Home-Bildschirm“.
 
 ### Android-App
 Android nimmt Updates nur an, wenn jede APK gleich signiert ist. Dafür einmal einen Schlüssel erzeugen:
@@ -22,7 +22,7 @@ keytool -genkeypair -keystore planer.keystore -storetype PKCS12 -storepass andro
 base64 -w0 planer.keystore
 ```
 
-Den ausgegebenen Text unter **Settings → Secrets and variables → Actions** als `ANDROID_KEYSTORE_BASE64` speichern und die Datei sicher aufbewahren. Danach entsteht bei jeder neuen Version auf `main` ein Release mit APK. Ohne das Secret bricht der Bau auf `main` ab.
+Den ausgegebenen Text unter **Settings → Secrets and variables → Actions** als `ANDROID_KEYSTORE_BASE64` speichern und die Datei sicher aufbewahren. Danach entsteht bei jeder neuen Version auf `main` ein Release mit APK. Ohne das Secret wird nur eine Test-APK gebaut und kein Release angelegt.
 
 ### Google-Anmeldung in der Android-App (optional)
 Mit E-Mail und Passwort nicht nötig. Sonst in Firebase, Projekt von Upcurve: **Projekteinstellungen → App hinzufügen → Android**, Paketname `de.toniammersee.planer`, SHA-1 aus `keytool -list -v -keystore planer.keystore -storepass android`.
