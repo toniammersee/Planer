@@ -32,3 +32,9 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Ausgaben `ag:<id>`: keine Kontoverbindung, weil freie Schnittstellen dafür eine Zulassung oder einen Server brauchen. Stattdessen Benachrichtigungen der gewählten Bank-App.
 - Abos `abo:<id>`: Eine Abbuchung zählt als Ausgabe, außer sie steht schon als solche da.
 - Morgengruß wird 14 Tage im Voraus geplant und bei jedem Öffnen erneuert. App-Sperre nur auf dem Gerät gespeichert, mit PIN des Handys als Ausweg.
+
+## 1.7: Geld
+- Umsätze kommen aus CSV oder Screenshot, immer mit Prüfliste. `ag:c<hash>` und `ei:c<hash>` verhindern Doppeltes, auch nach dem Löschen. Von Hand Eingetragenes mit gleichem Betrag bis vier Tage Abstand ist abgewählt.
+- Auszahlung `lo:<JJJJ-MM>` {amt, end}; der Übertrag wird immer neu gerechnet, nie gespeichert.
+- Andere Einnahmen `ei:<id>`, Wochenbudget `bud`, Abendfrage `abf` (20 Uhr, Antwort direkt in der Benachrichtigung, entfällt, wenn heute schon etwas eingetragen ist).
+- Fächer: Untis-Wochen in den Ferien sind fast leer. Einmal pro Woche werden deshalb die letzten zwölf Wochen nach Fächern durchgesehen; eigene und ausgeblendete liegen in `fach`.

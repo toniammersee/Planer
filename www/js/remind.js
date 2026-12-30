@@ -6,7 +6,7 @@ export const MAX = 200, AHEAD = 14;
 /* off = Bereiche ohne Erinnerung. ev.remind: null = Standard, -1 = aus, sonst Minuten vorher.
    x.hide(ev, Tag) = von Untis ersetzt, x.school(Tag) = Untis-Stunden: erinnert vor der ersten, die stattfindet */
 export function reminders(events, tasks, now, off = ['gym'], x = {}) {
-  const today = ymd(now), out = [], add = (at, title, body, far = AHEAD) => { if (at > now && diffDays(today, ymd(at)) <= far) out.push({ at, title, body }); };
+  const today = ymd(now), out = [], add = (at, title, body, far = AHEAD, more) => { if (at > now && diffDays(today, ymd(at)) <= far) out.push({ at, title, body, ...more }); };
   for (let n = 0; n <= AHEAD + 7; n++) {
     const day = addDays(today, n);
     const first = x.school && !off.includes('schule') && x.school(day).filter(l => !l.allDay && !l.off).sort((a, b) => a.s - b.s)[0];
@@ -20,6 +20,8 @@ export function reminders(events, tasks, now, off = ['gym'], x = {}) {
   }
   /* Morgengruß vom Hamster: x.morning(Tag) = {min, title, body} oder null */
   if (x.morning) for (let n = 0; n <= AHEAD; n++) { const d = addDays(today, n), m = x.morning(d); if (m) add(atTime(d, m.min), m.title, m.body); }
+  /* Abendfrage nach Ausgaben, antworten geht direkt in der Nachricht */
+  if (x.evening) for (let n = 0; n <= AHEAD; n++) { const d = addDays(today, n), m = x.evening(d); if (m) add(atTime(d, m.min), m.title, m.body, AHEAD, { actionTypeId: 'SPEND', extra: { go: 'spend', day: d } }); }
   (x.abos || []).forEach(a => [7, 1].forEach(n => add(atTime(addDays(a.by, -n), 17 * 60), a.n + ' kündigen?', n === 1 ? 'Morgen ist der letzte Tag, sonst läuft der Vertrag weiter.' : 'Noch eine Woche Zeit, sonst läuft der Vertrag weiter.', 90)));
   tasks.forEach(t => { if (!t.done && t.due && !off.includes(t.area)) add(atTime(t.due, 480), t.title, 'Heute fällig'); });
   return out.sort((a, b) => a.at - b.at).slice(0, MAX).map((x, i) => ({ id: 1000 + i, ...x }));
@@ -42,7 +44,8 @@ export function schedule(list, ask) {
     let p = await L.checkPermissions(); if (p.display !== 'granted' && ask) p = await L.requestPermissions();
     const old = await L.getPending(); if (old.notifications.length) await L.cancel({ notifications: old.notifications.map(n => ({ id: n.id })) });
     if (p.display !== 'granted') return 'denied';
-    if (list.length) await L.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true } })) });
+    if (list.some(n => n.actionTypeId) && L.registerActionTypes) await L.registerActionTypes({ types: [{ id: 'SPEND', actions: [{ id: 'amt', title: 'Betrag eintragen', input: true, inputButtonTitle: 'Speichern', inputPlaceholder: '7,50 Döner' }] }] });
+    if (list.length) await L.schedule({ notifications: list.map(n => ({ ...(n.actionTypeId ? { actionTypeId: n.actionTypeId, extra: n.extra } : {}), id: n.id, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true } })) });
     return 'ok';
   });
   return run;

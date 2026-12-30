@@ -1,14 +1,15 @@
 /* Die fünf Ansichten als HTML-Text */
-import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, gscale, gradeSum, gradeTalk, goalTalk, aboSoon, shop, rd, noteId, noteText, goals, bdays, debts, pay, templates, paired, wxOn, ic, cv, VERSION } from './ctx.js';
+import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, gscale, gradeSum, gradeTalk, goalTalk, allSubs, aboSoon, shop, rd, noteId, noteText, goals, bdays, debts, pay, templates, paired, wxOn, ic, cv, VERSION } from './ctx.js';
 import { gaps, clashes, lanes } from './events.js';
 import { hamSvg, hamLook, hamMood, hamLines, HAM_ST } from './hamster.js';
 import { addDays, diffDays, dow, longDay, relDay, shortDay, toTime, weekStart, parseDay, MON, WD, dur, ymd } from './dates.js';
 import { canRemind } from './remind.js';
 import { importOld } from './upcurve.js';
-import { schoolNews, subjects, holidays } from './untis.js';
+import { schoolNews, holidays } from './untis.js';
 import { half, num, level } from './grades.js';
 import { euro, shifts, sum as sumMin, owed, wageIn } from './money.js';
 import { shopView, spendView, gradeTools } from './extra.js';
+import { budgetHtml, budgetTalk, incomeView, payoutHtml } from './cash.js';
 import { sky, wxText } from './weather.js';
 
 export const TABS = [['cal', 'Kalender'], ['tasks', 'Aufgaben'], ['today', 'Heute'], ['stats', 'Bilanz'], ['profile', 'Profil']];
@@ -44,7 +45,7 @@ export function vToday() {
     const lk = hamLook(X.up, t), mood = hamMood({ cheer: ui.cheer > Date.now(), overdue: over, hour });
     const L = hamLines({ items: list, now, today: t, dueToday: open.length - over, overdue: over, doneToday: doneT.length, exams: ex, news: hour >= 16 ? schoolNews(next, 'Morgen') : list.some(i => i.un && i.e > now) ? schoolNews(list, 'Heute') : '', streak: streakNow(), tomorrow: next.find(i => !i.allDay && !i.off), hour });
     if (ex.some(x => x.kind === 'exam') && gradeSum(t).avg != null) { const g = gradeTalk(t)[0]; if (ex.some(x => g.startsWith(x.title))) { const i = L.findIndex(x => x.startsWith(ex[0].title)); if (i >= 0) L[i] = g; else L.push(g); } }
-    const ab = aboSoon(7)[0], go = goalTalk(); if (ab) L.push('Denk an ' + ab.a.n + ': Du kannst nur noch bis ' + relDay(ab.d.by, t) + ' kündigen.'); if (go) L.push(go.t);
+    const ab = aboSoon(7)[0], go = goalTalk(); if (ab) L.push('Denk an ' + ab.a.n + ': Du kannst nur noch bis ' + relDay(ab.d.by, t) + ' kündigen.'); if (go) L.push(go.t); if (budgetTalk()) L.push(budgetTalk());
     h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, mood, ui.cheer > Date.now() ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ui.cheer > Date.now() ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>';
   }
   const wx = wxOn(t); if (wx) h += '<button class="hol wx" data-act="wx"><span>' + sky(wx.c)[1] + '</span><span>' + wxText(wx, hour) + '</span></button>';
@@ -55,6 +56,7 @@ export function vToday() {
   const gl = goals(t);
   h += sec('Tagesziele', gl.length ? gl.filter(g => g.d).length + ' von ' + gl.length : '', '<div class="card tks">' + gl.map((g, i) => '<div class="tk' + (g.d ? ' done' : '') + '"><button class="tk-c" data-act="goal" data-i="' + i + '" aria-pressed="' + g.d + '" aria-label="' + esc(g.t) + ' geschafft"><span>' + (g.d ? ic('check') : '') + '</span></button><button class="tk-b" data-act="goals"><b>' + esc(g.t) + '</b></button></div>').join('') + (gl.length < 3 ? '<button class="gap" data-act="goals">+ ' + (gl.length ? 'Noch ein Ziel' : 'Was willst du heute schaffen?') + '</button>' : '') + '</div>');
   h += sec('Zu erledigen', open.length + doneT.length ? doneT.length + ' von ' + (open.length + doneT.length) : '', '<div class="card tks">' + (open.concat(doneT).map(taskRow).join('') || '<p class="empty" style="padding-block:8px">Keine Aufgaben für heute.</p>') + '</div>');
+  if (budgetHtml()) h += sec('Wochenbudget', '', budgetHtml());
   if (ex.length) h += sec('Prüfungen und Abgaben', '', '<div class="card list">' + ex.map(x => { const n = diffDays(t, x.day); return '<button class="lrow" style="' + cv(x.ev.area) + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic(x.ev.area) + '<span class="grow"><b>' + esc(x.title) + '</b><small>' + longDay(x.day) + '</small></span><span class="pill ' + (n <= 3 ? 'bad' : n <= 7 ? 'warn' : '') + '">' + (n ? n === 1 ? 'morgen' : 'in ' + n + ' Tagen' : 'heute') + '</span></button>'; }).join('') + '</div>');
   return h;
 }
@@ -116,9 +118,9 @@ function vMoney() {
   const drow = d => '<div class="tk' + (d.paid ? ' done' : '') + '"><button class="tk-c" data-act="debt-paid" data-id="' + esc(d.id) + '" aria-pressed="' + d.paid + '" aria-label="' + esc(d.who) + ' beglichen"><span>' + (d.paid ? ic('check') : '') + '</span></button><button class="tk-b" data-act="debt" data-id="' + esc(d.id) + '"><b>' + esc(d.who) + '</b><small>' + [d.note, d.day ? 'seit ' + relDay(d.day, today()) : ''].filter(Boolean).map(esc).join(' · ') + '</small></button><b class="' + (d.dir === 'in' ? 'plus' : 'minus') + '">' + (d.dir === 'in' ? '+' : '−') + euro(d.amt) + '</b></div>';
   let h = head('Bilanz', 'Dein Geld') + statSeg() + nav(MON[m.getMonth()] + ' ' + m.getFullYear(), 'mon-nav') + '<div class="card col">' +
     (wg ? '<div class="row" style="align-items:baseline"><span class="big">' + euro(M(sumMin(done))) + '</span><span class="grow muted">verdient</span></div><p>' + hrs(sumMin(done)) + ' Std. gearbeitet' + (l.length > done.length ? ', mit den geplanten Schichten werden es ' + euro(M(sumMin(l))) : '') + '. Stundenlohn: ' + euro(wg) + '.</p>' : '<p>Trag deinen Stundenlohn ein, dann rechnet der Planer aus deinen Arbeitsterminen aus, was du verdienst.</p>') +
-    '<div class="row"><button class="btn primary grow" data-act="shift">Schichten eintragen</button><button class="btn" data-act="pay">' + (wg ? 'Lohn ändern' : 'Lohn eintragen') + '</button></div></div>';
+    '<div class="row"><button class="btn primary grow" data-act="shift">Schichten eintragen</button><button class="btn" data-act="pay">' + (wg ? 'Lohn ändern' : 'Lohn eintragen') + '</button></div>' + payoutHtml(from.slice(0, 7)) + '</div>';
   if (l.length) h += sec('Arbeit', l.length === 1 ? '1 Schicht' : l.length + ' Schichten', '<div class="card list">' + l.map(x => '<button class="lrow" style="' + cv('arbeit') + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic('arbeit') + '<span class="grow"><b>' + esc(x.ev.title) + '</b><small>' + relDay(x.day, today()) + ' · ' + x.ev.start + '–' + x.ev.end + (x.ev.brk ? ' · ' + x.ev.brk + ' Min. Pause' : '') + '</small></span><span class="r">' + (wg ? euro(M(x.min)) : hrs(x.min) + ' Std.') + '</span></button>').join('') + '</div>');
-  h += spendView(from, to, wg ? M(sumMin(done)) : null);
+  h += incomeView(from, to) + spendView(from, to) + '<button class="btn" data-act="year">Jahresübersicht</button>';
   const a = owed(D, 'in'), b = owed(D, 'out');
   return h + sec('Schulden', [a ? 'du bekommst ' + euro(a) : '', b ? 'du schuldest ' + euro(b) : ''].filter(Boolean).join(', '), '<div class="card tks">' + (open.concat(old.slice(-10).reverse()).map(drow).join('') || '<p class="empty" style="padding-block:8px">Keine offenen Beträge.</p>') + '</div><button class="btn" data-act="debt">Betrag eintragen</button>') + '<p class="muted small">Der Verdienst ist brutto und zählt alle Termine mit Uhrzeit im Bereich ' + esc(area('arbeit').name) + '.</p>';
 }
@@ -129,14 +131,14 @@ function gradeBars(S, avg) {
   return '<div class="card col"><b class="ct">Deine Fächer im Vergleich</b><div class="gbs"><div class="gb-l" style="bottom:calc(20px + ' + level(avg, sc) * 130 + 'px)"></div>' + l.map(s => '<button class="gb" data-act="sub" data-n="' + esc(s.n) + '" aria-label="' + esc(s.n) + ', Schnitt ' + num(s.a) + '"><span>' + num(s.a) + '</span><i style="height:' + Math.max(3, level(s.a, sc) * 130) + 'px"></i><small>' + esc(sh(s.n)) + '</small></button>').join('') + '</div><p class="muted small gb-k"><i></i>Gesamtschnitt ' + num(avg) + (sc.up ? '' : ' · höhere Säule heißt bessere Note') + '</p></div>';
 }
 function vGrades() {
-  const G = gradeSum(ui.hj, half(ui.hj).id === half(today()).id ? subjects(X.un) : []), S = G.S, k = S.filter(s => s.a != null).length, ch = ui.cheer > Date.now();
+  const G = gradeSum(ui.hj, half(ui.hj).id === half(today()).id ? allSubs() : []), S = G.S, k = S.filter(s => s.a != null).length, ch = ui.cheer > Date.now();
   let h = head('Bilanz', 'Deine Noten') + statSeg() + nav(G.H.label, 'hj-nav');
   if (store.cfg('ham', true)) { const lk = hamLook(X.up, today()), L = gradeTalk(ui.hj); h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, ch ? 'cheer' : 'happy', ch ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ch ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>'; }
   const part = (t, v) => '<div class="grow"><small>' + t + '</small><b>' + (v == null ? '–' : num(v)) + '</b></div>';
   h += '<div class="card col"><div class="row" style="align-items:baseline"><span class="big">' + (G.avg == null ? '–' : num(G.avg)) + '</span><span class="grow muted">Gesamtschnitt' + (k ? ' aus ' + (k === 1 ? '1 Fach' : k + ' Fächern') : '') + '</span></div><div class="row parts">' + part('Klausuren', G.s) + part('Sonstige Noten', G.m) + '</div><button class="btn primary" data-act="grade">Note eintragen</button></div>' + gradeBars(S, G.avg);
   const cnt = s => [['s', 'Klausur', 'Klausuren'], ['m', 'sonstige', 'sonstige']].map(([x, a, b]) => { const n = s.l.filter(g => g.kind === x).length; return n ? n + ' ' + (n === 1 ? a : b) : ''; }).filter(Boolean).join(', ') || 'noch keine Note';
-  return h + (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + cnt(s) + (s.goal != null ? ' · Ziel ' + num(s.goal) + (s.a != null && (gscale().up ? s.a >= s.goal : s.a <= s.goal) ? ' ✓' : '') : '') + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein. Mit Untis stehen deine Fächer schon hier.</p></div>') +
-    gradeTools() + '<button class="btn" data-act="gset">Notensystem und Gewichtung</button>';
+  return h + (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + cnt(s) + (s.goal != null ? ' · Ziel ' + num(s.goal) + (s.a != null && (gscale().up ? s.a >= s.goal : s.a <= s.goal) ? ' ✓' : '') : '') + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein oder leg unten deine Fächer an.</p></div>') +
+    '<button class="btn" data-act="subs">Fächer bearbeiten</button>' + gradeTools() + '<button class="btn" data-act="gset">Notensystem und Gewichtung</button>';
 }
 export function vStats() {
   if (ui.stat === 'grades') return vGrades(); if (ui.stat === 'money') return vMoney();

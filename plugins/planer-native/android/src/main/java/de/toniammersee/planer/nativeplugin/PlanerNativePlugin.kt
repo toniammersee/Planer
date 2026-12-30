@@ -3,17 +3,16 @@ package de.toniammersee.planer.nativeplugin
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.util.Base64
 import android.view.WindowManager
 import androidx.activity.result.ActivityResult
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -29,16 +28,20 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Google-Anmeldung, QR-Scanner, Sprache, Teilen und verschlüsselte Ablage kurzer Texte. */
+/** Google-Anmeldung, QR-Scanner, Sprache, Texterkennung, Teilen und verschlüsselte Ablage kurzer Texte. */
 @CapacitorPlugin(name = "PlanerNative")
 class PlanerNativePlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -52,8 +55,9 @@ class PlanerNativePlugin : Plugin() {
 
     /** Text, der aus einer anderen App geteilt wurde. Bleibt liegen, bis die Oberfläche zuhört. */
     private fun take(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent?.action != Intent.ACTION_SEND || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.type?.startsWith("image/") == true) { takeImage(intent); return }
+        if (intent.type?.startsWith("text/") != true) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(4000)
         intent.removeExtra(Intent.EXTRA_TEXT)
         if (!text.isNullOrBlank()) notifyListeners("share", JSObject().put("text", text), true)
@@ -110,49 +114,31 @@ class PlanerNativePlugin : Plugin() {
         try { UntisWorker.set(context.applicationContext, call.getString("config") ?: ""); call.resolve() } catch (e: Exception) { call.reject(e.message ?: "Fehler", "ERR") }
     }
 
-    /** Ausgaben aus Benachrichtigungen: ist der Zugriff erlaubt, und welche Apps gibt es? */
+    /** Text in einem Screenshot erkennen. Das Bild bleibt auf dem Gerät. */
     @PluginMethod
-    fun payState(call: PluginCall) {
-        val ctx = context.applicationContext; val pm = ctx.packageManager; val on = PayListener.apps(ctx)
-        val list = JSArray()
-        try {
-            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).filter { it.activityInfo.packageName != ctx.packageName }.distinctBy { it.activityInfo.packageName }
-                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.sortedBy { it.second.lowercase() }
-                .forEach { (id, name) -> list.put(JSObject().put("id", id).put("name", name).put("on", id in on)) }
-        } catch (e: Exception) { /* dann bleibt die Liste leer */ }
-        call.resolve(JSObject().put("access", NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)).put("apps", list))
+    fun ocr(call: PluginCall) {
+        val bmp = try { Base64.decode(call.getString("data") ?: "", Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (e: Exception) { null }
+        if (bmp == null) { call.reject("Bild nicht lesbar", "IMG"); return }
+        read(InputImage.fromBitmap(bmp, 0), { call.resolve(JSObject().put("lines", it)) }, { call.reject("Texterkennung nicht verfügbar", it) })
     }
 
-    @PluginMethod
-    fun paySet(call: PluginCall) {
-        val l = call.getArray("apps")?.toList<String>() ?: emptyList()
-        PayListener.setApps(context.applicationContext, l.toSet()); call.resolve()
+    private fun read(img: InputImage, ok: (JSArray) -> Unit, no: (String) -> Unit) {
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
+            .addOnSuccessListener { r ->
+                val out = JSArray()
+                r.textBlocks.flatMap { it.lines }.forEach { l -> l.boundingBox?.let { b -> out.put(JSObject().put("t", l.text).put("x", b.left).put("y", b.top).put("w", b.width()).put("h", b.height())) } }
+                ok(out)
+            }
+            /* Beim ersten Mal lädt Google die Texterkennung noch nach */
+            .addOnFailureListener { no(if ((it as? MlKitException)?.errorCode == MlKitException.UNAVAILABLE) "LOAD" else "ERR") }
     }
 
-    /** Erkannte Zahlungen, die noch nicht abgeholt sind */
-    @PluginMethod
-    fun payTake(call: PluginCall) {
-        val out = JSArray(); val l = synchronized(PayListener.LOCK) { PayListener.read(context.applicationContext) }
-        for (i in 0 until l.length()) l.getJSONObject(i).let { if (!it.optBoolean("got")) out.put(JSObject().put("id", it.getString("id")).put("cents", it.getLong("c")).put("who", it.getString("who")).put("at", it.getLong("at"))) }
-        val avail = try { context.packageManager.getServiceInfo(ComponentName(context, PayListener::class.java), 0); true } catch (e: Exception) { false }
-        call.resolve(JSObject().put("list", out).put("avail", avail))
-    }
-
-    @PluginMethod
-    fun payAck(call: PluginCall) {
-        val ids = (call.getArray("ids")?.toList<String>() ?: emptyList()).toSet(); val ctx = context.applicationContext
-        try { synchronized(PayListener.LOCK) { val l = PayListener.read(ctx); for (i in 0 until l.length()) l.getJSONObject(i).let { if (it.getString("id") in ids) it.put("got", true) }; PayListener.write(ctx, l) }; call.resolve() } catch (e: Exception) { call.reject("Speichern fehlgeschlagen", "ERR") }
-    }
-
-    /** Einstellungen öffnen: "access" = Benachrichtigungszugriff, sonst die App-Info des Planers */
-    @PluginMethod
-    fun openSettings(call: PluginCall) {
-        val ctx = context; val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
-        val tries = if (call.getString("page") != "access") listOf(info) else listOfNotNull(
-            if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, PayListener::class.java).flattenToString()) else null,
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), info)
-        for (i in tries) try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve(); return } catch (e: Exception) { /* nächste Seite versuchen */ }
-        call.reject("Einstellungen lassen sich nicht öffnen", "ERR")
+    /** Ein Screenshot, der aus einer anderen App geteilt wurde */
+    private fun takeImage(intent: Intent) {
+        @Suppress("DEPRECATION") val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
+        intent.removeExtra(Intent.EXTRA_STREAM)
+        val img = try { InputImage.fromFilePath(context, uri) } catch (e: Exception) { notifyListeners("shot", JSObject().put("err", "IMG"), true); return }
+        read(img, { notifyListeners("shot", JSObject().put("lines", it), true) }, { notifyListeners("shot", JSObject().put("err", it), true) })
     }
 
     /** App-Sperre: Vorschau in der App-Übersicht verbergen */

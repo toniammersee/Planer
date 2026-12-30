@@ -25,6 +25,11 @@ if 'android.intent.action.SEND' not in s:
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <intent-filter android:label="Ausgaben im Planer">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         ''' + s[i:]
     open(p, 'w', encoding='utf-8').write(s)
 PY

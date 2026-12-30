@@ -14,6 +14,8 @@ export const toTime = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return 
 export const nowMin = d => d.getHours() * 60 + d.getMinutes();
 export const atTime = (day, min) => { const d = parseDay(day); d.setHours(0, min, 0, 0); return d; };
 
+/* 'JJJJ-MM' um n Monate weiter */
+export const addMonth = (m, n) => { const i = +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1 + n; return Math.floor(i / 12) + '-' + p2(i % 12 + 1); };
 export const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 export const WDL = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 export const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];

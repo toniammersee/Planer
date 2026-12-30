@@ -39,3 +39,28 @@ export function monthSpend(spends, abos, from, to, today) {
   return l.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
 }
 export const total = l => l.reduce((a, x) => a + Math.round(x.amt * 100), 0) / 100;
+
+/* Andere Einnahmen: Taschengeld, Geschenke, Verkäufe. rep = jeden Monat, bis end */
+export function cleanIncome(id, x) {
+  if (!x || typeof x !== 'object' || !(+x.amt > 0) || !isDay(x.day)) return null;
+  return { id, t: str(x.t, 80) || 'Einnahme', amt: Math.min(1e6, cent(x.amt)), day: x.day, rep: !!x.rep, end: x.rep && isDay(x.end) ? x.end : '' };
+}
+export const incomeIn = (l, from, to, today) => l.flatMap(x => (x.rep ? charges({ day: x.day, per: 'm', end: x.end, ren: 0 }, from, to < today ? to : today).map(day => ({ ...x, day })) : x.day >= from && x.day <= to ? [x] : [])).sort((a, b) => (a.day < b.day ? 1 : -1));
+/* Vergleich mit dem Vormonat, im laufenden Monat nur bis zum selben Tag. null = im Vormonat steht nichts */
+export function compare(spends, abos, from, to, today) {
+  const end = to < today ? to : today; if (end < from) return null; const pf = addMonths(from, -1), pl = addDays(from, -1), pe = end === to ? pl : addMonths(end, -1);
+  const a = monthSpend(spends, abos, from, end, today), b = monthSpend(spends, abos, pf, pe, today); if (!b.length) return null; const diff = Math.round((total(a) - total(b)) * 100) / 100;
+  const cats = CATS.map(c => [c[1], Math.round((total(a.filter(x => x.cat === c[0])) - total(b.filter(x => x.cat === c[0]))) * 100) / 100]).filter(x => x[1] * diff > 0).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+  return { diff, cat: cats[0] || null, part: end !== to, prev: pf };
+}
+/* Derselbe Laden trotz verschiedener Schreibweisen */
+const shopOf = t => { for (const [c, re] of KW) if (c !== 'abo' && c !== 'frei') { const m = re.exec(t); if (m && m[0].length > 2) return m[0].toLowerCase(); } return t.toLowerCase().replace(/[^\p{L} ]+/gu, ' ').replace(/\b(gmbh|ag|kg|co|markt|filiale|sagt danke)\b/g, ' ').replace(/\s+/g, ' ').trim() || t.toLowerCase(); };
+export function topShops(l, n = 3) {
+  const g = {}; l.filter(x => !x.abo && x.cat !== 'abo' && x.t !== 'Ausgabe').forEach(x => { const k = shopOf(x.t); (g[k] = g[k] || []).push(x); });
+  return Object.values(g).map(x => ({ t: x.map(y => y.t).sort((a, b) => a.length - b.length)[0], n: x.length, sum: total(x) })).sort((a, b) => b.sum - a.sum || (a.t < b.t ? -1 : 1)).slice(0, n);
+}
+/* Wochenbudget: Montag bis Sonntag, Abos zählen nicht mit */
+export function weekBudget(spends, max, monday, today) {
+  const S = total(spends.filter(x => x.day >= monday && x.day <= addDays(monday, 6) && x.cat !== 'abo')), left = Math.round((max - S) * 100) / 100, days = 7 - diffDays(monday, today);
+  return { max, sum: S, left, days, perDay: left > 0 ? Math.floor(left / days * 100) / 100 : 0 };
+}

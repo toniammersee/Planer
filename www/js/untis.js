@@ -94,7 +94,20 @@ export function nextLesson(st, title, day) {
   const l = Object.values(st && st.weeks || {}).flatMap(w => w.items).filter(x => x.day > day && !x.off && x.title === title).map(x => x.day).sort();
   return l[0] || addDays(day, 7);
 }
-export const subjects = st => [...new Set(Object.values(st && st.weeks || {}).flatMap(w => w.items).filter(x => x.short).map(x => x.title))].sort();
+export const subjects = st => [...new Set((st && st.subs || []).concat(Object.values(st && st.weeks || {}).flatMap(w => w.items).filter(x => x.short).map(x => x.title)))].sort((a, b) => a.localeCompare(b, 'de'));
+/* In den Ferien stehen in den geladenen Wochen kaum Stunden. Deshalb die letzten 12 Wochen des Schuljahrs einmal nach Fächern durchsehen. */
+export async function pullSubjects(http, login, today, now = Date.now()) {
+  const u = await call(http, login, 'getUserData2017', {}, now), ud = u.userData || {}, kid = list(ud.children)[0], id = ud.elemId || (kid && kid.id), type = ud.elemId ? ud.elemType : 'STUDENT', md = u.masterData || {}, out = new Set(); if (!id || !type) return null;
+  const y0 = (+today.slice(0, 4) - (today.slice(5) < '08-01' ? 1 : 0)) + '-08-01'; let good = 0;
+  for (let i = 2; i <= 12; i += 3) await Promise.all([i, i + 1, i + 2].map(async n => {
+    const w = addDays(weekStart(today), -7 * n), end = addDays(w, 6); if (end < y0) return;
+    try {
+      const r = await call(http, login, 'getTimetable2017', { id, type, startDate: w, endDate: end, masterDataTimestamp: +md.timeStamp || 0, timetableTimestamp: 0, timetableTimestamps: [] }, now), ix = index(md), more = index(r.masterData); Object.keys(ix).forEach(t => more[t].forEach((v, k) => ix[t].set(k, v)));
+      list(r.timetable && r.timetable.periods).map(p => lesson(p, ix)).filter(x => x && x.short).forEach(x => out.add(x.title)); good++;
+    } catch (e) { /* eine Woche weniger */ }
+  }));
+  return good ? [...out].slice(0, 80) : null;
+}
 /* Ferien aus Untis oder aus eigenen mehrtägigen Terminen mit „Ferien“ im Titel.
    {now:true, name, days} während der Ferien, {name, days (Schultage), from} davor, sonst null */
 export function holidays(st, events, today) {

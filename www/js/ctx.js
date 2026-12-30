@@ -1,17 +1,17 @@
 /* Gemeinsamer Zustand der Oberfläche und daraus abgeleitete Daten */
 import { Store } from './store.js';
 import { emptyUp, gymItems } from './upcurve.js';
-import { untisItems, replaced } from './untis.js';
+import { untisItems, replaced, subjects } from './untis.js';
 import { cleanGrade, scale, share, average, half, shiftHalf, gradeLines, goalLine } from './grades.js';
 import { itemsOn, sortItems, nextOcc, areaMinutes } from './events.js';
 import { cleanPay, cleanDebt } from './money.js';
 import { cleanAbi, abiRows, abiSum } from './abi.js';
-import { cleanSpend, cleanAbo, deadline } from './spend.js';
+import { cleanSpend, cleanAbo, cleanIncome, deadline } from './spend.js';
 import { cleanBday, isBday, bdayText } from './people.js';
 import { AREAS, COLORS } from './areas.js';
 import { ymd, nowMin, addDays, isDay, isTime, diffDays } from './dates.js';
 
-export const VERSION = '1.6.1';
+export const VERSION = '1.7.0';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);
@@ -65,9 +65,16 @@ export const aboSoon = (n = 14) => abos().map(a => ({ a, d: deadline(a, today())
 export function abi() {
   const c = cleanAbi(store.cfg('abi', null)); if (!c.q) c.q = half(today()).id.slice(0, 4) + '-08-01';
   const days = [c.q]; while (days.length < 4) days.push(shiftHalf(days[days.length - 1], 1)); const p15 = gscale().max === 15 && gscale().up, sums = days.map(d => (p15 ? gradeSum(d).S : []));
-  const rows = abiRows(c, (n, i) => { const s = sums[i].find(x => x.n === n); return s && s.a != null ? Math.floor(s.a + .5 + 1e-9) : null; }, [...new Set(sums.flat().filter(s => s.a != null).map(s => s.n))]);
+  const rows = abiRows(c, (n, i) => { const s = sums[i].find(x => x.n === n); return s && s.a != null ? Math.floor(s.a + .5 + 1e-9) : null; }, [...new Set(allSubs().concat(sums.flat().filter(s => s.a != null).map(s => s.n)))]);
   return { c, rows, days, p15, sum: abiSum(c, rows) };
 }
+export const incomes = () => of('ei:', cleanIncome);
+export const payouts = () => Object.fromEntries(recs('lo:').filter(c => /^lo:\d{4}-(0[1-9]|1[0-2])$/.test(c.id) && c.val.amt >= 0).map(c => [c.id.slice(3), { amt: +c.val.amt, end: !!c.val.end }]));
+export const budget = () => { const w = +(store.cfg('bud', null) || {}).w; return w > 0 ? w : 0; };
+export function abfCfg() { const c = store.cfg('abf', null) || {}; return { on: c.on !== false, t: isTime(c.t) ? c.t : '20:00' }; }
+/* Eigene Fächerliste: aus Untis, aus den Noten und selbst dazugeschrieben, ohne die ausgeblendeten */
+export function fachCfg() { const c = store.cfg('fach', null) || {}, l = x => (Array.isArray(x) ? x : []).filter(n => typeof n === 'string' && n.trim()).map(n => n.slice(0, 60)); return { add: l(c.add), hide: l(c.hide) }; }
+export function allSubs() { const f = fachCfg(), g = grades().map(x => x.sub), hide = new Set(f.hide); return [...new Set(subjects(X.un).concat(f.add).filter(n => !hide.has(n)).concat(g))].sort((a, b) => a.localeCompare(b, 'de')); }
 export const debts = () => of('sc:', cleanDebt);
 export const pay = () => cleanPay(store.cfg('pay', null));
 export const templates = () => of('vl:', (id, v) => (typeof v.title === 'string' && v.title.trim() ? { ...v, id } : null)).sort((a, b) => a.title.localeCompare(b.title, 'de'));

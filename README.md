@@ -8,7 +8,7 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, getrennt nach Klausuren und sonstigen Noten, mit Säulen je Fach, Gesamtschnitt, Ziel je Fach, „Was brauche ich noch?“, Noten ausprobieren, Abi-Rechner und Tipps vom Hamster
 - **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
-- **Geld**: Schichten, Verdienst mit Stundenlohn je Monat, Ausgaben, Abos mit Kündigungsfrist und Schulden
+- **Geld**: Schichten, Verdienst mit Stundenlohn je Monat, Ausgaben, andere Einnahmen, Wochenbudget, Abos mit Kündigungsfrist, Jahresübersicht und Schulden
 - **Einkaufsliste**, auf Wunsch gemeinsam mit der verbundenen Person
 - **App-Sperre** und **Guten-Morgen-Nachricht** vom Hamster (nur Android-App)
 - **Geburtstage**, **Vorlagen**, **Suche** und **Wetter** für einen selbst gewählten Ort
@@ -52,9 +52,16 @@ Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Tra
 
 Verbunden wird mit dem QR-Code für Untis Mobile (WebUntis im Browser → Profil → „Freigaben“ oder „Datenzugriff“). `www/js/untis.js` nutzt dieselbe Schnittstelle wie die Untis-App und ruft nur drei Lesebefehle auf. Den Entfall prüft im Hintergrund `UntisWorker.kt` etwa stündlich zwischen 5 und 22 Uhr. Die Schnittstelle ist von Untis nicht öffentlich beschrieben und kann sich ändern. Der Schlüssel liegt mit dem Android-Keystore verschlüsselt auf dem Gerät und kommt weder ins Konto noch ins Backup.
 
-## Ausgaben automatisch erfassen
+## Umsätze einlesen
 
-**Zurzeit ausgeschaltet.** Play Protect blockiert vermutlich die Installation von APKs, die Benachrichtigungen lesen wollen; deshalb steht `PayListener` seit 1.6.1 nicht im Manifest, und der Knopf fehlt. Angemeldet funktioniert es so: Geld → Automatisch. `PayListener.kt` liest Benachrichtigungen ausschließlich der ausgewählten Apps und behält davon nur Betrag, Händler und Zeit, verschlüsselt auf dem Gerät. `PayCheck.kt` erkennt die Zahlung und überspringt Geldeingänge, Freigaben, Codes und Werbung. Der Planer übernimmt sie als Ausgabe; mit Konto liegt sie wie alle Einträge in `c_planer_core`. Bankzugang oder Passwort sind nicht im Spiel. Weil die App nicht aus dem Play Store kommt, verlangt Android ab Version 13 vorher „App-Info → ⋮ → Eingeschränkte Einstellungen zulassen“.
+Geld → Einlesen, zwei Wege, beide ohne Bankzugang:
+
+- **CSV-Datei** (App und Web, `www/js/bank.js`): Die Spalten werden an der Überschrift erkannt, geprüft mit dem Aufbau von comdirect. Jede Buchung bekommt eine feste Kennung, deshalb wird dieselbe Datei nie doppelt übernommen.
+- **Screenshot** (nur Android): auswählen oder aus der Bank-App teilen. ML Kit erkennt den Text auf dem Gerät, das Bild wird nicht gespeichert.
+
+Vor dem Speichern zeigt der Planer alle Buchungen zum Prüfen. Benachrichtigungen liest er nicht: 1.6.0 mit diesem Recht ließ sich nicht installieren.
+
+**Übertrag beim Lohn:** Fehlt bei einer Auszahlung etwas, wandert der Rest in den nächsten Monat (`wageBook` in `www/js/money.js`). Ein Monat ohne Eintrag gilt als bezahlt.
 
 ## Entwickeln
 

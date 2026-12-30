@@ -1,6 +1,6 @@
 /* Verdienst und Schulden rechnen, ohne Oberfläche */
 import { occurs } from './events.js';
-import { addDays, toMin, isTime, isDay } from './dates.js';
+import { addDays, addMonth, toMin, isTime, isDay } from './dates.js';
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 export const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 /* {w: Stundenlohn von früher, m: {'JJJJ-MM': Lohn ab diesem Monat}, sh: {n, s, e, b} übliche Arbeitszeit} */
@@ -30,3 +30,11 @@ export function cleanDebt(id, x) {
 }
 /* Offene Beträge: in = bekomme ich, out = schulde ich */
 export const owed = (l, dir) => l.filter(d => !d.paid && d.dir === dir).reduce((a, d) => a + Math.round(d.amt * 100), 0) / 100;
+/* Auszahlungen: {'JJJJ-MM': {amt, end}}. Was nicht ausgezahlt wurde, wandert in den nächsten Monat; end = Rest verfällt.
+   Ein Monat ohne Eintrag gilt als bezahlt, ein alter Übertrag bleibt dabei stehen. earned(monat) = erarbeitetes Geld */
+export function wageBook(paid, earned, month) {
+  const r = v => Math.round(v * 100) / 100, first = Object.keys(paid).sort()[0]; let carry = 0;
+  for (let m = first; m && m < month; m = addMonth(m, 1)) if (paid[m]) carry = paid[m].end ? 0 : Math.max(0, r(earned(m) + carry - paid[m].amt));
+  const e = r(earned(month)), p = paid[month] || null, due = r(e + carry), over = p ? r(p.amt - due) : 0;
+  return { earned: e, carry, due, paid: p ? p.amt : null, end: !!(p && p.end), rest: p && !p.end ? Math.max(0, -over) : 0, miss: p ? Math.max(0, -over) : 0, over: Math.max(0, over) };
+}

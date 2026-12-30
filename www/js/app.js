@@ -1,10 +1,11 @@
 /* Start, Bedienung und Abgleich */
-import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, bdays, dayItems, ic, paintAreas, rd, wr, gymTimes, goalOf, exams, abos, morCfg } from './ctx.js';
+import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, bdays, dayItems, ic, paintAreas, rd, wr, gymTimes, goalOf, exams, abos, morCfg, abfCfg, spends } from './ctx.js';
 import { TABS, vToday, vCal, vTasks, vStats, vProfile, streakNow } from './views.js';
 import { sheetHtml, quickResult, quickPrev, needText } from './sheets.js';
 import { findHtml } from './life.js';
 import { lifeActs, weather, syncPair, wxSearch } from './acts.js';
-import { extraActs, ekAdd, simText, payPull, payLoad, payChange, payFilter } from './extra.js';
+import { extraActs, ekAdd, simText } from './extra.js';
+import { cashActs, cashInput, sharedShot, spendAnswer } from './cash.js';
 import { deadline } from './spend.js';
 import { hamLook } from './hamster.js';
 import { parseMessage } from './message.js';
@@ -14,7 +15,7 @@ import { AREA_IDS } from './areas.js';
 import { addDays, diffDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
 import { Cloud, merge, PARTS, G_CID } from './sync.js';
 import { pull, emptyUp, importOld } from './upcurve.js';
-import { pull as pullUntis, parseQR, cleanLogin, untisItems, replaced, nextLesson, seenOff } from './untis.js';
+import { pull as pullUntis, pullSubjects, parseQR, cleanLogin, untisItems, replaced, nextLesson, seenOff, subjects } from './untis.js';
 import { shiftHalf, share, level, num } from './grades.js';
 import { reminders, schedule, canRemind, morningText } from './remind.js';
 
@@ -189,7 +190,7 @@ const ACT = {
   export: backup, import: () => $('#file').click()
 };
 const K = { open, close, fail, toast, render, go, native, paint: paintSheet, sync: () => sync(), openEv: (e, day) => open('ev', evDraft(e, day)), back: () => (ui.sheet.from === 'bdays' ? open('bdays') : close()) };
-Object.assign(ACT, lifeActs(K), extraActs(K)); K.acts = ACT;
+Object.assign(ACT, lifeActs(K), extraActs(K), cashActs(K)); K.acts = ACT;
 function toTomorrow(id) { const t = store.tasks.find(x => x.id === id); if (!t || t.done) return; store.put({ tasks: [{ ...t, due: addDays(today(), 1) }] }); toast('Auf morgen verschoben', true); }
 function pauseSave(d, msg) { const ev = store.events.find(e => e.id === d.id); if (ev) store.put({ events: [{ ...ev, pauses: d.pauses }] }); ui.sheet.err = ''; paintSheet(); toast(msg); }
 document.addEventListener('click', e => {
@@ -198,10 +199,10 @@ document.addEventListener('click', e => {
   const a = e.target.closest('nav a'); if (a) { e.preventDefault(); const t = a.hash.slice(1); if (t === 'cal' && ui.tab !== 'cal') ui.day = today(); go(t); }
 });
 document.addEventListener('input', e => {
-  const el = e.target, k = el.dataset && el.dataset.d; if (!k || !ui.sheet) return;
+  const el = e.target, k = el.dataset && el.dataset.d; if (el.dataset && el.dataset.b) { cashInput(el, K); return; } if (!k || !ui.sheet) return;
   ui.sheet.d[k] = el.type === 'checkbox' ? el.checked : el.value;
   if (k === 'q' && ui.sheet.t === 'find') { $('#found').innerHTML = findHtml(); return; }
-  if (ui.sheet.t === 'payauto') { payFilter(); return; }
+  if (cashInput(el, K)) return;
   if (ui.sheet.t === 'sim') { $('#simout').innerHTML = simText(); return; }
   if (k === 'text') { $('#qprev').innerHTML = quickPrev(); return; }
   if (ui.sheet.t === 'sub') { $('#need').innerHTML = needText(); return; }
@@ -213,7 +214,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.watch && X.un) { X.un.quiet = !el.checked; wr('planer.untis', X.un); if (el.checked) { plan(true).then(r => { if (r === 'denied') toast('Benachrichtigungen sind in Android ausgeschaltet'); }); untis(true); } else watch(null); }
   if (el.dataset.mor) { const c = morCfg(), m = el.dataset.mor; if (m === 'on') { store.setCfg('mor', { ...c, on: el.checked }); if (el.checked) plan(true); paintSheet(); } else if (isTime(el.value)) store.setCfg('mor', { ...c, [m]: el.value }); }
-  if (el.dataset.pay) payChange(K, el.dataset.pay, el.checked);
+  if (el.dataset.abf) { const c = abfCfg(); if (el.dataset.abf === 'on') { store.setCfg('abf', { ...c, on: el.checked }); if (el.checked) plan(true); paintSheet(); } else if (isTime(el.value)) store.setCfg('abf', { ...c, t: el.value }); }
   if (el.dataset.abiq) { store.setCfg('abi', { ...(store.cfg('abi', null) || {}), q: el.value }); paintSheet(); }
   if (el.dataset.cfg) store.setCfg(el.dataset.cfg, el.checked);
   if (el.dataset.rem) { const off = new Set(store.cfg('remOff', ['gym'])); el.checked ? off.delete(el.dataset.rem) : off.add(el.dataset.rem); store.setCfg('remOff', [...off]); }
@@ -302,7 +303,7 @@ async function untisJoin(get) {
     if (ui.sheet !== s) return;
     X.un = { host: l.host, school: l.school, user: l.user, key, name: r.name, weeks: r.weeks, hol: r.hol, abs: r.abs, at: Date.now(), tried: Date.now(), err: '', stop: false }; watch(r.watch); plan(true);
     if (!wr('planer.untis', X.un)) toast('Der Speicher auf dem Gerät ist voll.'); else toast('Mit Untis verbunden');
-    s.busy = false; close(); planSoon();
+    s.busy = false; close(); planSoon(); untis(true);
   } catch (e) { s.busy = false; if (ui.sheet === s) { s.err = e.message === 'cancel' ? '' : e.message; paintSheet(); } }
 }
 let unBusy = null;
@@ -316,6 +317,10 @@ function untis(force) {
       let key; try { key = (await PN().unseal({ data: u.key })).text; } catch (e) { throw Object.assign(new Error('Der gespeicherte Zugang ist nicht mehr lesbar. Verbinde Untis neu.'), { stop: true }); }
       const r = await pullUntis(http, { ...u, key }, u.weeks, today()); if (X.un !== u) return;
       Object.assign(u, { name: r.name, weeks: r.weeks, hol: r.hol, abs: r.abs || u.abs, at: Date.now(), err: '', stop: false }); watch(r.watch); planSoon();
+      /* Höchstens einmal in der Woche auch die früheren Wochen nach Fächern durchsehen */
+      const sy = today().slice(5) < '08-01' ? +today().slice(0, 4) - 1 : +today().slice(0, 4); if (u.sy !== sy) { u.subs = []; u.subsAt = 0; u.sy = sy; }
+      u.subs = [...new Set((u.subs || []).concat(subjects({ weeks: r.weeks })))].slice(0, 100);
+      if (!(Date.now() - u.subsAt < 6048e5)) { const l = await pullSubjects(http, { ...u, key }, today()).catch(() => null); if (X.un !== u) return; if (l) { u.subs = [...new Set(u.subs.concat(l))].slice(0, 100); u.subsAt = Date.now(); } }
     } catch (e) { if (X.un !== u) return; u.stop = !!e.stop; if (!e.offline || force) u.err = e.message; }
     wr('planer.untis', u); if (!ui.sheet) render();
   })().finally(() => { unBusy = null; }));
@@ -334,7 +339,11 @@ function morning(day) {
   const c = morCfg(); if (!c.on) return null; const t = today(), n = [0, 6].includes(dow(day)) ? c.we : c.wd;
   return { min: toMin(n), title: 'Guten Morgen von ' + hamLook(X.up, t).name + '! 🐹', body: morningText(dayItems(day), store.tasks.filter(x => !x.done && x.due && (x.due === day || (day === t && x.due < t))).length, exams().filter(x => x.day >= day).map(x => ({ title: x.title, n: diffDays(day, x.day) }))) };
 }
-const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d), bday: d => bdays().filter(b => isBday(b, d)).map(b => bdayText(b, d)), morning, abos: abos().map(a => ({ n: a.n, ...deadline(a, today()) })).filter(a => a.by) }), ask).catch(() => 'err');
+function evening(day) {
+  const c = abfCfg(); if (!c.on || (day === today() && spends().some(x => x.day === day))) return null;
+  return { min: toMin(c.t), title: hamLook(X.up, today()).name + ' fragt: Heute was ausgegeben?', body: 'Antworte einfach, zum Beispiel „7,50 Döner“.' };
+}
+const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d), bday: d => bdays().filter(b => isBday(b, d)).map(b => bdayText(b, d)), morning, evening, abos: abos().map(a => ({ n: a.n, ...deadline(a, today()) })).filter(a => a.by) }), ask).catch(() => 'err');
 const planSoon = () => { if (canRemind()) { clearTimeout(pt); pt = setTimeout(plan, 1200); } };
 
 /* ---------- App-Sperre ---------- */
@@ -348,7 +357,7 @@ async function unlock() {
     if (e.code === 'NONE') { localStorage.removeItem('planer.lock'); lockOff(); toast('App-Sperre aus: Dein Handy hat keine Displaysperre mehr.'); } else if ($('#lockm')) $('#lockm').textContent = e.code === 'CANCEL' ? '' : 'Das hat nicht geklappt. Versuch es noch einmal.';
   } finally { asking = false; }
 }
-document.addEventListener('visibilitychange', () => { const B = document.body.classList; if (document.hidden) { away = Date.now(); if (native() && rd('planer.lock', false)) B.add('veil'); return; } B.remove('veil'); if (away && !asking && Date.now() - away > 6e4) { lock(); unlock(); } payPull(K); payLoad(K); });
+document.addEventListener('visibilitychange', () => { const B = document.body.classList; if (document.hidden) { away = Date.now(); if (native() && rd('planer.lock', false)) B.add('veil'); return; } B.remove('veil'); if (away && !asking && Date.now() - away > 6e4) { lock(); unlock(); } });
 
 /* ---------- Start ---------- */
 X.cloud = new Cloud(rd('planer.auth', null), a => { if (a) wr('planer.auth', a); else localStorage.removeItem('planer.auth'); });
@@ -360,10 +369,11 @@ addEventListener('online', () => { later(300); untis(); });
 addEventListener('offline', () => { if (X.cloud.auth) { X.sync.st = 'off'; render(); } });
 let day0 = today();
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); untis(); weather(render); });
-setInterval(() => { if (document.hidden) return; payPull(K); if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); weather(render); }, 60000);
-sync(); planSoon(); untis(); weather(render); payPull(K);
+setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); weather(render); }, 60000);
+sync(); planSoon(); untis(); weather(render);
 if (document.body.classList.contains('locked')) { PN().hidePreview({ on: true }).catch(() => {}); unlock(); }
 if (canRemind() && (store.events.length || bdays().length)) plan(true);
-if (native()) { try { PN().addListener('share', e => shared(e.text)); } catch (e) { /* ältere App-Hülle */ } }
+if (native()) { try { window.Capacitor.Plugins.LocalNotifications.addListener('localNotificationActionPerformed', e => { const x = e.notification && e.notification.extra; if (!x || x.go !== 'spend') return; if (e.inputValue) spendAnswer(K, e.inputValue, x.day); else ACT.spend({ dataset: { day: x.day } }); }); } catch (e) { /* ohne Benachrichtigungen */ }
+  try { PN().addListener('share', e => shared(e.text)); PN().addListener('shot', e => sharedShot(K, e)); } catch (e) { /* ältere App-Hülle */ } }
 else if (location.search) { const q = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname + '#today'); shared([q.get('title'), q.get('text')].filter(Boolean).join('\n')); }
 if ('serviceWorker' in navigator && !native() && isSecureContext) navigator.serviceWorker.register('sw.js');
