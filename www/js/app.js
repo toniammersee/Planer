@@ -1,13 +1,14 @@
 /* Start, Bedienung und Abgleich */
-import { store, X, ui, today, area, dayItems, ic, paintAreas, rd, wr, gymTimes } from './ctx.js';
+import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, dayItems, ic, paintAreas, rd, wr, gymTimes } from './ctx.js';
 import { TABS, vToday, vCal, vTasks, vStats, vProfile, streakNow } from './views.js';
-import { sheetHtml, quickResult, quickPrev } from './sheets.js';
+import { sheetHtml, quickResult, quickPrev, needText } from './sheets.js';
 import { uid, editSeries, removeSeries, clashes, cleanEvent } from './events.js';
 import { AREA_IDS } from './areas.js';
 import { addDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
 import { Cloud, merge, PARTS, G_CID } from './sync.js';
 import { pull, emptyUp, importOld } from './upcurve.js';
-import { pull as pullUntis, parseQR, cleanLogin, untisItems, replaced } from './untis.js';
+import { pull as pullUntis, parseQR, cleanLogin, untisItems, replaced, nextLesson, seenOff } from './untis.js';
+import { shiftHalf, share } from './grades.js';
 import { reminders, schedule, canRemind } from './remind.js';
 
 const $ = s => document.querySelector(s), RM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -94,6 +95,8 @@ function quickSave() {
   if (p.type === 'task') { store.put({ tasks: [{ id: uid(), title: p.title.slice(0, 200), area: p.area, due: p.day, prio: p.prio, note: '', done: false, doneAt: 0 }] }); close(); toast('Aufgabe angelegt', true); }
   else { ui.day = p.day; commit([{ id: uid(), title: p.title, area: p.area, day: p.day, dayEnd: p.dayEnd, start: p.start, end: p.end, kind: p.kind, rep: p.rep, place: '', note: '', skip: [], pauses: [], remind: null }], 'Eingetragen', p.day); }
 }
+const dec = s => (String(s).trim() ? +String(s).replace(',', '.') : NaN);
+const openSub = n => open('sub', { n, target: '', kind: 's', w: '1', ws: wsOf(n) });
 const step = (day, n) => { if (ui.cal === 'week') return addDays(day, 7 * n); const d = parseDay(day.slice(0, 8) + '01'); d.setMonth(d.getMonth() + n); return ymd(d); };
 
 /* ---------- Aktionen ---------- */
@@ -128,12 +131,34 @@ const ACT = {
   'gym-reset': () => { store.put({ core: [{ id: 'gx:' + ui.sheet.d.from, val: null }] }); close(); toast('Zurückgesetzt', true); },
   gymtimes: () => { const t = gymTimes(), d = {}; for (let w = 0; w < 7; w++) { d['s' + w] = t[w] ? t[w].s : ''; d['e' + w] = t[w] ? t[w].e : ''; } open('gymtimes', d); },
   'gymtimes-save': () => { const d = ui.sheet.d, o = {}; for (let w = 0; w < 7; w++) { const s = d['s' + w], e = d['e' + w]; if (!s && !e) continue; if (!isTime(s) || !isTime(e) || e <= s) return fail('Jeder Tag braucht einen Beginn und ein späteres Ende.'); o[w] = { s, e }; } store.setCfg('gymTimes', o); close(); toast('Gespeichert'); },
-  lesson: el => open('lesson', { id: el.dataset.id, day: el.dataset.day }),
+  lesson: el => { const { id, day } = el.dataset, l = untisItems(X.un, day).find(x => x.id === id); if (l) open('lesson', { id, day, note: noteText(noteId(day, l.s, l.title)), hw: '', due: nextLesson(X.un, l.title, day) }); },
+  'lesson-save': () => {
+    const d = ui.sheet.d, l = untisItems(X.un, d.day).find(x => x.id === d.id); if (!l) return close(); const hw = d.hw.trim(), n = noteId(d.day, l.s, l.title), ch = {};
+    if (hw && !isDay(d.due)) return fail('Wähle, bis wann die Hausaufgabe fertig sein soll.');
+    if (d.note.trim() !== noteText(n)) ch.core = [{ id: n, val: d.note.trim() }];
+    if (hw) ch.tasks = [{ id: uid(), title: (l.title + ': ' + hw).slice(0, 200), area: 'schule', due: d.due, prio: 0, note: '', done: false, doneAt: 0 }];
+    if (ch.core || ch.tasks) store.put(ch); close(); if (ch.core || ch.tasks) toast(hw ? 'Hausaufgabe angelegt' : 'Notiz gespeichert', true);
+  },
+  goals: () => { const g = goals(today()); open('goals', { g0: '', g1: '', g2: '', ...Object.fromEntries(g.map((x, i) => ['g' + i, x.t])) }); },
+  'goals-save': () => { const d = ui.sheet.d, old = goals(today()), l = [d.g0, d.g1, d.g2].map(t => t.trim()).filter(Boolean).map(t => ({ t, d: old.some(o => o.t === t && o.d) })); store.put({ core: [{ id: 'dz:' + today(), val: l }] }); close(); toast(l.length ? 'Ziele gesetzt' : 'Ziele entfernt', true); },
+  goal: el => { const l = goals(today()), g = l[+el.dataset.i]; if (!g) return; g.d = !g.d; if (!g.d) ui.cheer = 0; else cheer(l.every(x => x.d) ? 'Alle Tagesziele geschafft! Ich bin so stolz! 🎉' : '„' + g.t.slice(0, 40) + '“ geschafft! Weiter so!'); store.put({ core: [{ id: 'dz:' + today(), val: l }] }); },
+  stat: el => { ui.stat = el.dataset.v; render(); }, 'hj-nav': el => { ui.hj = shiftHalf(ui.hj, +el.dataset.n); render(); }, absent: () => open('absent'),
+  sub: el => openSub(el.dataset.n),
+  grade: el => { const g = grades().find(x => x.id === el.dataset.id); open('grade', g ? { ...g, v: String(g.v).replace('.', ','), w: String(g.w) } : { id: '', sub: el.dataset.n || '', v: '', kind: 's', w: '1', title: '', day: today() }); },
+  'grade-save': () => {
+    const d = ui.sheet.d, c = gscale(), v = dec(d.v); if (!d.sub.trim()) return fail('Trag das Fach ein.'); if (!isDay(d.day)) return fail('Wähle ein Datum.');
+    if (!(v >= c.min && v <= c.max)) return fail('Der Wert muss zwischen ' + c.min + ' und ' + c.max + ' liegen.');
+    store.put({ core: [{ id: d.id || 'gr:' + uid(), val: { sub: d.sub.trim(), v, kind: d.kind, w: +d.w, title: d.title.trim(), day: d.day } }] }); ui.hj = d.day; close(); toast('Note gespeichert', true);
+  },
+  'grade-del': () => { store.put({ core: [{ id: ui.sheet.d.id, del: true }] }); close(); toast('Gelöscht', true); },
+  'ws-save': () => { const d = ui.sheet.d; store.setCfg('gw:' + d.n, share(d.ws)); openSub(d.n); },
+  gset: () => { const g = store.cfg('grades', null) || {}; open('gset', { sys: g.sys || 'p15', min: g.min == null ? '' : String(g.min), max: g.max == null ? '' : String(g.max), up: g.up !== false, ws: share(g.ws) }); },
+  'gset-save': () => { const d = ui.sheet.d, o = { sys: d.sys, ws: share(d.ws), up: d.up }; if (d.sys === 'own') { o.min = dec(d.min); o.max = dec(d.max); if (!(o.max > o.min)) return fail('Der größte Wert muss über dem kleinsten liegen.'); } store.setCfg('grades', o); close(); toast('Gespeichert'); },
   untis: () => open('untis', { host: '', school: '', user: '', key: '' }, { native: native() }), 'untis-new': () => { ui.sheet.d.anew = 1; paintSheet(); },
   'untis-save': () => { const d = ui.sheet.d, l = parseQR(d.host) || cleanLogin(d); if (!l) return fail('Prüfe die vier Angaben. Der Schlüssel besteht nur aus Buchstaben und den Ziffern 2 bis 7.'); untisJoin(async () => l); },
   'untis-scan': () => untisJoin(async () => { let r; try { r = await PN().scanQr(); } catch (e) { throw new Error(e.code === 'CANCEL' ? 'cancel' : 'Der Scanner lässt sich gerade nicht öffnen. Versuch es in einer Minute noch einmal oder trag die Angaben von Hand ein.'); } const l = parseQR(r.text); if (!l) throw new Error('Das ist kein QR-Code aus Untis.'); return l; }),
   'untis-now': async () => { const s = ui.sheet; s.busy = true; paintSheet(); await untis(true); s.busy = false; if (ui.sheet !== s) return; if (X.un && X.un.err) return paintSheet(); close(); toast('Stundenplan aktualisiert'); },
-  'untis-off': () => { X.un = null; localStorage.removeItem('planer.untis'); close(); toast('Untis getrennt'); planSoon(); },
+  'untis-off': () => { X.un = null; localStorage.removeItem('planer.untis'); watch(null); close(); toast('Untis getrennt'); planSoon(); },
   areas: () => open('areas'), area: el => { const a = area(el.dataset.id); open('area', { id: a.id, name: a.name, color: a.color, goal: a.goal || '' }); },
   color: el => { ui.sheet.d.color = el.dataset.v; paintSheet(); },
   'area-save': () => { const d = ui.sheet.d; store.setCfg('area:' + d.id, { name: d.name.trim(), color: d.color, goal: +String(d.goal).replace(',', '.') || 0 }); paintAreas(); open('areas'); },
@@ -160,12 +185,14 @@ document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.d; if (!k || !ui.sheet) return;
   ui.sheet.d[k] = el.type === 'checkbox' ? el.checked : el.value;
   if (k === 'text') { $('#qprev').innerHTML = quickPrev(); return; }
+  if (ui.sheet.t === 'sub') { $('#need').innerHTML = needText(); return; }
   if (k === 'start' && isTime(el.value) && $('[data-d=end]') && !ui.sheet.d.end) { ui.sheet.d.end = $('[data-d=end]').value = toTime(toMin(el.value) + 60); }
   if (k === 'day' && ui.sheet.t === 'ev' && isDay(el.value) && !ui.sheet.d.id && ui.sheet.d.wd.length === 1) ui.sheet.d.wd = [dow(el.value)];
   if (el.dataset.re) paintSheet();
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.dataset.watch && X.un) { X.un.quiet = !el.checked; wr('planer.untis', X.un); if (el.checked) { plan(true).then(r => { if (r === 'denied') toast('Benachrichtigungen sind in Android ausgeschaltet'); }); untis(true); } else watch(null); }
   if (el.dataset.cfg) store.setCfg(el.dataset.cfg, el.checked);
   if (el.dataset.rem) { const off = new Set(store.cfg('remOff', ['gym'])); el.checked ? off.delete(el.dataset.rem) : off.add(el.dataset.rem); store.setCfg('remOff', [...off]); }
   if (el.id === 'file' && el.files[0]) el.files[0].text().then(t => { const n = store.import(t); paintAreas(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' importiert', true); }).catch(x => toast(x.message)).finally(() => { el.value = ''; });
@@ -219,13 +246,18 @@ let tm = 0; const later = ms => { clearTimeout(tm); tm = setTimeout(sync, ms); }
 /* ---------- Untis ---------- */
 const PN = () => window.Capacitor.Plugins.PlanerNative;
 const http = (url, data) => window.Capacitor.Plugins.CapacitorHttp.request({ url, method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, data, connectTimeout: 15000, readTimeout: 20000 });
+/* Hintergrunddienst für Entfall einrichten (w = Angaben aus dem letzten Abruf) oder abschalten */
+async function watch(w) {
+  const u = X.un, seen = u && w ? u.weeks : null;
+  try { await PN().untisWatch({ config: !u || !w || u.quiet ? '' : JSON.stringify({ host: u.host, school: u.school, user: u.user, key: u.key, ...w, seen: seenOff(seen, today()) }) }); } catch (e) { /* ältere App-Hülle */ }
+}
 /* Erst prüfen, ob der Zugang klappt, dann speichern. Der Schlüssel liegt nur verschlüsselt auf dem Gerät. */
 async function untisJoin(get) {
   const s = ui.sheet; if (s.busy) return; s.busy = true; s.err = ''; paintSheet();
   try {
     const l = await get(), r = await pullUntis(http, l, {}, today()), key = (await PN().seal({ text: l.key })).data;
     if (ui.sheet !== s) return;
-    X.un = { host: l.host, school: l.school, user: l.user, key, name: r.name, weeks: r.weeks, at: Date.now(), tried: Date.now(), err: '', stop: false };
+    X.un = { host: l.host, school: l.school, user: l.user, key, name: r.name, weeks: r.weeks, hol: r.hol, abs: r.abs, at: Date.now(), tried: Date.now(), err: '', stop: false }; watch(r.watch); plan(true);
     if (!wr('planer.untis', X.un)) toast('Der Speicher auf dem Gerät ist voll.'); else toast('Mit Untis verbunden');
     s.busy = false; close(); planSoon();
   } catch (e) { s.busy = false; if (ui.sheet === s) { s.err = e.message === 'cancel' ? '' : e.message; paintSheet(); } }
@@ -240,7 +272,7 @@ function untis(force) {
     try {
       let key; try { key = (await PN().unseal({ data: u.key })).text; } catch (e) { throw Object.assign(new Error('Der gespeicherte Zugang ist nicht mehr lesbar. Verbinde Untis neu.'), { stop: true }); }
       const r = await pullUntis(http, { ...u, key }, u.weeks, today()); if (X.un !== u) return;
-      Object.assign(u, { name: r.name, weeks: r.weeks, at: Date.now(), err: '', stop: false }); planSoon();
+      Object.assign(u, { name: r.name, weeks: r.weeks, hol: r.hol, abs: r.abs || u.abs, at: Date.now(), err: '', stop: false }); watch(r.watch); planSoon();
     } catch (e) { if (X.un !== u) return; u.stop = !!e.stop; if (!e.offline || force) u.err = e.message; }
     wr('planer.untis', u); if (!ui.sheet) render();
   })().finally(() => { unBusy = null; }));

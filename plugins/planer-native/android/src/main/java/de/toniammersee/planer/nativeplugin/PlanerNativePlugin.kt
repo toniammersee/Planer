@@ -1,8 +1,5 @@
 package de.toniammersee.planer.nativeplugin
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -18,11 +15,6 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,37 +42,20 @@ class PlanerNativePlugin : Plugin() {
             .addOnFailureListener { call.reject(it.message ?: "Scanner nicht verfügbar", "ERR") }
     }
 
-    /** Schlüssel aus dem Android-Keystore: verlässt das Gerät nie, auch nicht im Android-Backup. */
-    private fun aesKey(create: Boolean): SecretKey? {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey("planer", null) as? SecretKey)?.let { return it }
-        if (!create) return null
-        val spec = KeyGenParameterSpec.Builder("planer", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(spec) }.generateKey()
-    }
-
     @PluginMethod
     fun seal(call: PluginCall) {
-        try {
-            val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, aesKey(true)) }
-            val out = c.iv + c.doFinal((call.getString("text") ?: "").toByteArray(Charsets.UTF_8))
-            call.resolve(JSObject().put("data", Base64.encodeToString(out, Base64.NO_WRAP)))
-        } catch (e: Exception) {
-            call.reject("Verschlüsseln fehlgeschlagen", "ERR")
-        }
+        try { call.resolve(JSObject().put("data", Vault.seal(call.getString("text") ?: ""))) } catch (e: Exception) { call.reject("Verschlüsseln fehlgeschlagen", "ERR") }
     }
 
     @PluginMethod
     fun unseal(call: PluginCall) {
-        try {
-            val key = aesKey(false) ?: run { call.reject("Kein Schlüssel", "ERR"); return }
-            val raw = Base64.decode(call.getString("data") ?: "", Base64.NO_WRAP)
-            val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, raw, 0, 12)) }
-            call.resolve(JSObject().put("text", String(c.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)))
-        } catch (e: Exception) {
-            call.reject("Entschlüsseln fehlgeschlagen", "ERR")
-        }
+        try { call.resolve(JSObject().put("text", Vault.unseal(call.getString("data") ?: ""))) } catch (e: Exception) { call.reject("Entschlüsseln fehlgeschlagen", "ERR") }
+    }
+
+    /** Entfall im Hintergrund prüfen; leere config schaltet ab. */
+    @PluginMethod
+    fun untisWatch(call: PluginCall) {
+        try { UntisWorker.set(context.applicationContext, call.getString("config") ?: ""); call.resolve() } catch (e: Exception) { call.reject(e.message ?: "Fehler", "ERR") }
     }
 
     @PluginMethod

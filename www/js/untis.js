@@ -1,7 +1,7 @@
 /* Stundenplan aus WebUntis lesen (Schnittstelle der Untis-Handy-App). Liest nur, ändert dort nichts.
    Gespeichert wird nur auf dem Gerät: {host, school, user, key (verschlüsselt), name, weeks:{Montag:{at, items, hol}}, at, err, stop}
    Stunde: {id, day, s, e, title, short, room, teacher, off, chg, exam, notes[]} */
-import { addDays, weekStart, isDay, isTime, toMin, toTime } from './dates.js';
+import { addDays, diffDays, dow, weekStart, isDay, isTime, toMin, toTime } from './dates.js';
 
 const str = (v, n = 60) => String(v == null ? '' : v).trim().slice(0, n);
 const err = (msg, x) => Object.assign(new Error(msg), x);
@@ -52,12 +52,12 @@ export function lesson(p, ix) {
   if (oS) notes.push('Statt ' + oS); if (oR) notes.push('Raum geändert, sonst ' + oR); if (oT) notes.push('Vertretung für ' + oT);
   [tx.substitution, tx.info, tx.lesson].forEach(t => { t = str(t, 300); if (t && !notes.includes(t)) notes.push(t); });
   const title = sub ? str(sub.longName) || str(sub.name) : str(tx.lesson) || str(tx.info) || 'Unterricht';
-  return { id: str(p.id, 30), day, s: toMin(a), e: toMin(b), title, short: sub ? str(sub.name, 12) : '', room: now('ROOM'), teacher: now('TEACHER'), off, chg: !off && (is.includes('IRREGULAR') || !!(oR || oT || oS)), exam: is.includes('EXAM') || !!p.exam, notes };
+  return { id: str(p.id, 30), ids: [str(p.id, 30)], day, s: toMin(a), e: toMin(b), title, short: sub ? str(sub.name, 12) : '', room: now('ROOM'), teacher: now('TEACHER'), off, chg: !off && (is.includes('IRREGULAR') || !!(oR || oT || oS)), exam: is.includes('EXAM') || !!p.exam, notes };
 }
 /* Doppelstunden zu einem Eintrag zusammenfassen */
 export function join(l) {
   const out = [], same = x => JSON.stringify([x.day, x.title, x.room, x.teacher, x.off, x.chg, x.exam, x.notes]);
-  l.slice().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.s - b.s)).forEach(x => { const p = out.find(y => x.s >= y.e && x.s - y.e <= 5 && same(y) === same(x)); if (p) p.e = x.e; else out.push({ ...x }); });
+  l.slice().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.s - b.s)).forEach(x => { const p = out.find(y => x.s >= y.e && x.s - y.e <= 5 && same(y) === same(x)); if (p) { p.e = x.e; p.ids = (p.ids || []).concat(x.ids || []); } else out.push({ ...x }); });
   return out;
 }
 /* Woche davor bis drei Wochen voraus holen. Wochen, die Untis nicht herausgibt, behalten ihren alten Stand. */
@@ -76,7 +76,34 @@ export async function pull(http, login, weeks, today, now = Date.now()) {
     } catch (e) { first = !first || e.stop || i === 0 ? e : first; }
   }));
   if (!good) throw first;
-  return { name: str(ud.displayName, 80), weeks: out };
+  /* Fehlzeiten seit Schuljahresbeginn; null = gibt die Schule nicht frei */
+  let abs = null; const y = +today.slice(0, 4) - (today.slice(5) < '08-01' ? 1 : 0);
+  try { const r = await call(http, login, 'getStudentAbsences2017', { startDate: y + '-08-01', endDate: today, includeExcused: true, includeUnExcused: true }, now); if (Array.isArray(r.absences)) abs = r.absences.map(absence).filter(Boolean).sort((a, b) => (a.from < b.from ? 1 : -1)).slice(0, 400); } catch (e) { /* freiwillige Angabe */ }
+  const subs = {}; list(md.subjects).forEach(s => { subs[s.id] = str(s.longName) || str(s.name); });
+  return { name: str(ud.displayName, 80), weeks: out, hol: hol.filter(h => h.to >= today).slice(0, 60), abs, watch: { id, type, ts: +md.timeStamp || 0, subs } };
+}
+export function absence(a) {
+  const f = str(a && a.startDateTime, 40), t = str(a && a.endDateTime, 40); if (!isDay(f.slice(0, 10))) return null;
+  const tm = x => (isTime(x.slice(11, 16)) ? x.slice(11, 16) : '');
+  return { from: f.slice(0, 10), to: isDay(t.slice(0, 10)) ? t.slice(0, 10) : f.slice(0, 10), s: tm(f), e: tm(t), ok: !!a.excused, why: str(a.absenceReason) || str(a.text) };
+}
+/* Schon bekannte Entfälle ab heute, damit der Hintergrunddienst sie nicht noch einmal meldet */
+export const seenOff = (weeks, today) => Object.values(weeks || {}).flatMap(w => w.items).filter(x => x.off && x.day >= today).flatMap(x => x.ids || [x.id]);
+/* Tag der nächsten Stunde im selben Fach, die stattfindet; ohne Plan eine Woche später */
+export function nextLesson(st, title, day) {
+  const l = Object.values(st && st.weeks || {}).flatMap(w => w.items).filter(x => x.day > day && !x.off && x.title === title).map(x => x.day).sort();
+  return l[0] || addDays(day, 7);
+}
+export const subjects = st => [...new Set(Object.values(st && st.weeks || {}).flatMap(w => w.items).filter(x => x.short).map(x => x.title))].sort();
+/* Ferien aus Untis oder aus eigenen mehrtägigen Terminen mit „Ferien“ im Titel.
+   {now:true, name, days} während der Ferien, {name, days (Schultage), from} davor, sonst null */
+export function holidays(st, events, today) {
+  const all = (st && st.hol || []).concat(events.filter(e => !e.rep && e.dayEnd && /ferien/i.test(e.title)).map(e => ({ name: e.title.slice(0, 60), from: e.day, to: e.dayEnd })));
+  const big = all.filter(h => h.to >= today && diffDays(h.from, h.to) >= 4).sort((a, b) => (a.from < b.from ? -1 : 1)), h = big[0]; if (!h) return null;
+  if (h.from <= today) return { now: true, name: h.name, days: diffDays(today, h.to) + 1 };
+  if (diffDays(today, h.from) > 200) return null;
+  let n = 0; for (let d = today; d < h.from; d = addDays(d, 1)) if (dow(d) % 6 && !all.some(x => x.from <= d && x.to >= d)) n++;
+  return { name: h.name, days: n, from: h.from };
 }
 
 /* Untis-Einträge eines Tages im Format der Tagesansicht */

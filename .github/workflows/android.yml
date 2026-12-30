@@ -59,7 +59,7 @@ jobs:
       - name: APK bauen
         run: |
           cd android
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew :planer-native:testDebugUnitTest assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/planer-v$VERSION.apk"
 
       # Sicherheitsnetz: Die APK muss mit dem festen Schlüssel signiert sein, sonst klappt kein Update.

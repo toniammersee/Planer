@@ -5,15 +5,17 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Heute**: Tagesablauf mit freien Lücken, fällige Aufgaben, Prüfungen mit Countdown, Hamster
 - **Kalender**: Woche und Monat, nach Bereichen filterbar, Überschneidungen markiert
 - **Aufgaben**: nach Fälligkeit sortiert
+- **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, Gewichtung und „Was brauche ich noch?“
+- **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
-- **Untis**: Stundenplan mit Entfall, Vertretung und Raumwechsel (nur Android-App, Profil → Untis)
+- **Untis**: Stundenplan mit Entfall (auch als Nachricht), Vertretung, Raumwechsel, Fehlzeiten, Notizen und Hausaufgaben pro Stunde (nur Android-App, Profil → Untis)
 - **Schnell eintragen**: „Volleyball Fr 18–20 jede Woche“, „Mathe Klausur 14.1.“, „Aufgabe Vokabeln bis Do“
 
 ## Einmal einrichten
 
-### Web-App (optional, zurzeit aus)
+### Web-App
 1. Im Repository **Settings → Pages → Source: GitHub Actions** wählen.
-2. Unter **Actions → Web-App veröffentlichen → Run workflow** starten. Danach läuft die App unter https://toniammersee.github.io/Planer/. Am iPhone: Safari → Teilen → „Zum Home-Bildschirm“.
+2. Unter **Actions → Web-App veröffentlichen → Run workflow** einmal starten, danach geht es bei jeder Änderung auf `main` von selbst. Adresse: https://toniammersee.github.io/Planer/. Am iPhone: Safari → Teilen → „Zum Home-Bildschirm“.
 
 ### Android-App
 Android nimmt Updates nur an, wenn jede APK gleich signiert ist. Dafür einmal einen Schlüssel erzeugen:
@@ -34,7 +36,7 @@ Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Tra
 
 ## Untis
 
-Verbunden wird mit dem QR-Code für Untis Mobile (WebUntis im Browser → Profil → „Freigaben“ oder „Datenzugriff“). `www/js/untis.js` nutzt dieselbe Schnittstelle wie die Untis-App und ruft nur zwei Lesebefehle auf. Sie ist von Untis nicht öffentlich beschrieben und kann sich ändern. Der Schlüssel liegt mit dem Android-Keystore verschlüsselt auf dem Gerät und kommt weder ins Konto noch ins Backup.
+Verbunden wird mit dem QR-Code für Untis Mobile (WebUntis im Browser → Profil → „Freigaben“ oder „Datenzugriff“). `www/js/untis.js` nutzt dieselbe Schnittstelle wie die Untis-App und ruft nur drei Lesebefehle auf. Den Entfall prüft im Hintergrund `UntisWorker.kt` etwa stündlich zwischen 5 und 22 Uhr. Die Schnittstelle ist von Untis nicht öffentlich beschrieben und kann sich ändern. Der Schlüssel liegt mit dem Android-Keystore verschlüsselt auf dem Gerät und kommt weder ins Konto noch ins Backup.
 
 ## Entwickeln
 

@@ -20,7 +20,7 @@ test('Einmalcode nach den Prüfwerten aus RFC 6238', async () => { for (const [t
 test('Anfrage: Schule kodiert, Schlüssel wird nie mitgeschickt, nur Lesebefehle', async () => {
   const s = server([]); await pull(s.http, L, {}, '2026-03-04', NOW);
   assert.ok(s.log.every(x => x.url.startsWith('https://demo.webuntis.com/WebUntis/jsonrpc_intern.do?') && x.url.includes('school=demo%20schule') && !JSON.stringify(x).includes(KEY)));
-  assert.deepEqual([...new Set(s.log.map(x => x.body.method))], ['getUserData2017', 'getTimetable2017']); assert.equal(s.log.length, 6); assert.deepEqual(s.log.slice(1).map(x => x.body.params[0].startDate).sort(), ['2026-02-23', '2026-03-02', '2026-03-09', '2026-03-16', '2026-03-23']);
+  assert.deepEqual([...new Set(s.log.map(x => x.body.method))], ['getUserData2017', 'getTimetable2017', 'getStudentAbsences2017']); assert.equal(s.log.length, 7); assert.deepEqual(s.log.slice(1, 6).map(x => x.body.params[0].startDate).sort(), ['2026-02-23', '2026-03-02', '2026-03-09', '2026-03-16', '2026-03-23']);
 });
 test('Fehler von Untis verständlich, falscher Zugang stoppt', async () => {
   await assert.rejects(get([], { fail: () => true, code: -8504 }), e => e.stop && /QR-Code/.test(e.message));

@@ -2,16 +2,17 @@
 import { Store } from './store.js';
 import { emptyUp, gymItems } from './upcurve.js';
 import { untisItems, replaced } from './untis.js';
+import { cleanGrade, scale, share } from './grades.js';
 import { itemsOn, sortItems, nextOcc, areaMinutes } from './events.js';
 import { AREAS, COLORS } from './areas.js';
 import { ymd, nowMin, addDays, isDay } from './dates.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);
 export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), un: rd('planer.untis', null), cloud: null, sync: { st: '', err: '', ask: '' } };
-export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
+export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), stat: 'time', hj: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
 
 export const today = () => ymd(new Date());
 export const minNow = () => nowMin(new Date());
@@ -27,6 +28,15 @@ const moves = () => store.d.core.filter(c => !c.del && c.id.startsWith('gx:') &&
 export function dayItems(day) {
   return sortItems(itemsOn(store.events.filter(e => !replaced(X.un, e, day)), day).concat(untisItems(X.un, day), gymItems(X.up, day, today(), gymTimes(), d => store.cfg('gx:' + d, null), moves())));
 }
+const recs = p => store.d.core.filter(c => !c.del && c.id.startsWith(p) && c.val);
+export const grades = () => recs('gr:').map(c => cleanGrade(c.id, c.val)).filter(Boolean);
+export const gscale = () => scale(store.cfg('grades', null));
+export const wsOf = sub => share(store.cfg('gw:' + sub, (store.cfg('grades', null) || {}).ws));
+/* Stundennotizen: ln:Tag:Beginn:Fach */
+export const noteId = (day, s, title) => ('ln:' + day + ':' + s + ':' + title).slice(0, 80);
+export const noteText = id => { const v = store.cfg(id, ''); return typeof v === 'string' ? v : ''; };
+export const notesOf = title => recs('ln:').map(c => ({ id: c.id, day: c.id.slice(3, 13), t: noteText(c.id) })).filter(n => n.t && isDay(n.day) && n.id === noteId(n.day, n.id.split(':')[2], title)).sort((a, b) => (a.day < b.day ? 1 : -1));
+export const goals = day => { const v = store.cfg('dz:' + day, []); return (Array.isArray(v) ? v : []).filter(g => g && g.t).slice(0, 3).map(g => ({ t: String(g.t).slice(0, 80), d: !!g.d })); };
 export const shown = l => l.filter(i => !ui.off.has(i.area));
 export function weekMinutes(start) {
   const sum = {};

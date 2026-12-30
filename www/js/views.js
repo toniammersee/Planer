@@ -1,11 +1,12 @@
 /* Die fünf Ansichten als HTML-Text */
-import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, ic, cv, VERSION } from './ctx.js';
+import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, grades, wsOf, noteId, noteText, goals, ic, cv, VERSION } from './ctx.js';
 import { gaps, clashes, lanes } from './events.js';
 import { hamSvg, hamLook, hamMood, hamLines, HAM_ST } from './hamster.js';
 import { addDays, diffDays, dow, longDay, relDay, shortDay, toTime, weekStart, parseDay, MON, WD, dur, ymd } from './dates.js';
 import { canRemind } from './remind.js';
 import { importOld } from './upcurve.js';
-import { schoolNews } from './untis.js';
+import { schoolNews, subjects, holidays } from './untis.js';
+import { average, half, num } from './grades.js';
 
 export const TABS = [['cal', 'Kalender'], ['tasks', 'Aufgaben'], ['today', 'Heute'], ['stats', 'Bilanz'], ['profile', 'Profil']];
 const head = (t, s) => '<div><h2>' + t + '</h2>' + (s ? '<p class="muted">' + s + '</p>' : '') + '</div>';
@@ -15,7 +16,7 @@ const kindPill = k => (k === 'exam' ? '<span class="pill bad">Prüfung</span>' :
 
 function agRow(i, day, bad) {
   const now = minNow(), t = today(), past = !i.allDay && (day < t || (day === t && i.e <= now)), cur = !i.allDay && day === t && i.s <= now && i.e > now && !i.done;
-  const sub = [i.un && i.room ? '' : area(i.area).name, i.un ? i.room : i.ev && i.ev.place, i.un ? i.teacher : '', i.noTime ? 'Uhrzeit festlegen' : '', i.cont ? 'seit gestern' : ''].filter(Boolean).map(esc).join(' · ');
+  const sub = [i.un && i.room ? '' : area(i.area).name, i.un ? i.room : i.ev && i.ev.place, i.un ? i.teacher : '', i.un && noteText(noteId(i.day || day, i.s, i.title)) ? 'Notiz' : '', i.noTime ? 'Uhrzeit festlegen' : '', i.cont ? 'seit gestern' : ''].filter(Boolean).map(esc).join(' · ');
   return '<button class="ag' + (past ? ' past' : '') + (cur && !i.off ? ' now' : '') + (i.off ? ' off' : '') + '" style="' + cv(i.area) + '" ' + openAct(i) + '><span class="ag-t">' + (i.allDay ? '<small>' + (i.noTime ? 'offen' : 'ganz&shy;tägig') + '</small>' : '<b>' + toTime(i.s) + '</b><small>' + (i.over || i.e === 1440 ? '24:00' : toTime(i.e)) + '</small>') + '</span>' + ic(i.area) +
     '<span class="ag-b"><b>' + esc(i.title) + '</b><small>' + sub + '</small>' + (bad ? '<span class="pill warn">Überschneidung</span>' : '') + '</span>' + (i.done ? '<span class="pill good">✓ erledigt</span>' : '') + (i.off ? '<span class="pill bad">Entfall</span>' : i.chg ? '<span class="pill warn">Änderung</span>' : '') + kindPill(i.kind) + '</button>';
 }
@@ -40,8 +41,12 @@ export function vToday() {
     const L = hamLines({ items: list, now, today: t, dueToday: open.length - over, overdue: over, doneToday: doneT.length, exams: ex, news: hour >= 16 ? schoolNews(next, 'Morgen') : list.some(i => i.un && i.e > now) ? schoolNews(list, 'Heute') : '', streak: streakNow(), tomorrow: next.find(i => !i.allDay && !i.off), hour });
     h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, mood, ui.cheer > Date.now() ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ui.cheer > Date.now() ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>';
   }
+  const hd = holidays(X.un, store.events, t);
+  if (hd) h += '<p class="hol"><span>🏖️</span><span>' + (hd.now ? esc(hd.name) + ': noch <b>' + hd.days + (hd.days === 1 ? ' Tag' : ' Tage') + '</b>' : hd.days ? 'Noch <b>' + hd.days + (hd.days === 1 ? ' Schultag' : ' Schultage') + '</b> bis ' + esc(hd.name) : esc(hd.name) + ' stehen vor der Tür!') + '</span></p>';
   h += sec('Dein Tag', real.length ? (real.length === 1 ? '1 Eintrag' : real.length + ' Einträge') : '', '<div class="card agenda">' + (dayList(t, list, true) || '<p class="empty">Für heute steht nichts mehr an.</p>') + '</div>');
   if (!rest && next.length) h += sec('Morgen', '', '<div class="card agenda">' + dayList(addDays(t, 1), next) + '</div>');
+  const gl = goals(t);
+  h += sec('Tagesziele', gl.length ? gl.filter(g => g.d).length + ' von ' + gl.length : '', '<div class="card tks">' + gl.map((g, i) => '<div class="tk' + (g.d ? ' done' : '') + '"><button class="tk-c" data-act="goal" data-i="' + i + '" aria-pressed="' + g.d + '" aria-label="' + esc(g.t) + ' geschafft"><span>' + (g.d ? ic('check') : '') + '</span></button><button class="tk-b" data-act="goals"><b>' + esc(g.t) + '</b></button></div>').join('') + (gl.length < 3 ? '<button class="gap" data-act="goals">+ ' + (gl.length ? 'Noch ein Ziel' : 'Was willst du heute schaffen?') + '</button>' : '') + '</div>');
   h += sec('Zu erledigen', open.length + doneT.length ? doneT.length + ' von ' + (open.length + doneT.length) : '', '<div class="card tks">' + (open.concat(doneT).map(taskRow).join('') || '<p class="empty" style="padding-block:8px">Keine Aufgaben für heute.</p>') + '</div>');
   if (ex.length) h += sec('Prüfungen und Abgaben', '', '<div class="card list">' + ex.map(x => { const n = diffDays(t, x.day); return '<button class="lrow" style="' + cv(x.ev.area) + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic(x.ev.area) + '<span class="grow"><b>' + esc(x.title) + '</b><small>' + longDay(x.day) + '</small></span><span class="pill ' + (n <= 3 ? 'bad' : n <= 7 ? 'warn' : '') + '">' + (n ? n === 1 ? 'morgen' : 'in ' + n + ' Tagen' : 'heute') + '</span></button>'; }).join('') + '</div>');
   return h;
@@ -96,13 +101,23 @@ export function vTasks() {
 }
 
 const hrs = m => (Math.round(m / 6) / 10).toLocaleString('de-DE');
+const statSeg = () => '<div class="seg"><button data-act="stat" data-v="time" aria-pressed="' + (ui.stat !== 'grades') + '">Zeit</button><button data-act="stat" data-v="grades" aria-pressed="' + (ui.stat === 'grades') + '">Noten</button></div>';
+function vGrades() {
+  const H = half(ui.hj), all = grades(), l = all.filter(g => g.day >= H.from && g.day <= H.to), names = [...new Set(l.map(g => g.sub).concat(H.id === half(today()).id ? subjects(X.un) : []))].sort((a, b) => a.localeCompare(b, 'de'));
+  const S = names.map(n => { const g = l.filter(x => x.sub === n); return { n, c: g.length, a: average(g, wsOf(n)) }; }), rated = S.filter(s => s.a != null), avg = rated.length ? rated.reduce((a, s) => a + s.a, 0) / rated.length : null;
+  return head('Bilanz', 'Deine Noten') + statSeg() + nav(H.label, 'hj-nav') +
+    '<div class="card col"><div class="row" style="align-items:baseline"><span class="big">' + (avg == null ? '–' : num(avg)) + '</span><span class="grow muted">Schnitt über ' + (rated.length === 1 ? '1 Fach' : rated.length + ' Fächer') + '</span></div><button class="btn primary" data-act="grade">Note eintragen</button></div>' +
+    (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + (s.c ? s.c + (s.c === 1 ? ' Note' : ' Noten') : 'noch keine Note') + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein. Mit Untis stehen deine Fächer schon hier.</p></div>') +
+    '<button class="btn" data-act="gset">Notensystem und Gewichtung</button>';
+}
 export function vStats() {
+  if (ui.stat === 'grades') return vGrades();
   const w = weekStart(ui.bil), cur = weekMinutes(w), old = weekMinutes(addDays(w, -7)), A = areas(), sum = o => Object.values(o).reduce((a, b) => a + b, 0), S = sum(cur), max = Math.max(60, ...A.map(a => Math.max(cur[a.id] || 0, a.goal * 60)));
   const miss = A.filter(a => a.goal && (cur[a.id] || 0) < a.goal * 60).sort((a, b) => (cur[a.id] || 0) / a.goal - (cur[b.id] || 0) / b.goal)[0];
   const drop = A.map(a => [a, (old[a.id] || 0) - (cur[a.id] || 0)]).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1])[0];
   const say = !S ? 'In dieser Woche ist noch nichts mit Uhrzeit eingetragen.' : miss ? miss.name + ' kommt zu kurz: ' + hrs(cur[miss.id] || 0) + ' von ' + miss.goal + ' Std.' : A.some(a => a.goal) ? 'Alle Wochenziele erreicht. Stark!' : drop ? drop[0].name + ' ist am stärksten zurückgegangen: ' + hrs(drop[1]) + ' Std. weniger als in der Vorwoche.' : 'Kein Bereich ist gegenüber der Vorwoche zurückgefallen.';
   const df = S - sum(old), diff = m => (m > 0 ? '+' : m < 0 ? '−' : '±') + hrs(Math.abs(m));
-  return head('Bilanz', 'So verteilt sich deine Woche') + nav(w === weekStart(today()) ? 'Diese Woche' : weekLabel(w), 'bil-nav') +
+  return head('Bilanz', 'So verteilt sich deine Woche') + statSeg() + nav(w === weekStart(today()) ? 'Diese Woche' : weekLabel(w), 'bil-nav') +
     '<div class="card col"><div class="row" style="align-items:baseline"><span class="big">' + hrs(S) + '</span><span class="grow muted">Std. verplant</span><span class="muted small">' + diff(df) + ' Std. zur Vorwoche</span></div><p>' + esc(say) + '</p></div>' +
     '<div class="card list">' + A.map(a => { const m = cur[a.id] || 0; return '<div class="bz" style="' + cv(a.id) + '">' + ic(a.id) + '<b style="font-weight:500">' + esc(a.name) + '</b><span class="v">' + hrs(m) + (a.goal ? ' / ' + a.goal : '') + ' Std. <small>' + (m || old[a.id] ? diff(m - (old[a.id] || 0)) : '') + '</small></span><div class="track"><i style="width:' + m / max * 100 + '%"></i>' + (a.goal ? '<u style="left:calc(' + a.goal * 60 / max * 100 + '% - 2px)"></u>' : '') + '</div></div>'; }).join('') + '</div>' +
     '<p class="muted small">Die kleine Zahl ist der Unterschied zur Vorwoche. Wochenziele setzt du unter Profil → Bereiche.</p>';
@@ -115,7 +130,7 @@ export function vProfile() {
   h += '<div class="card col"><div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, 'happy', '', lk.o) + '</button><div class="grow"><h3>' + esc(lk.name) + '</h3><p class="muted small">' + HAM_ST[lk.st][1] + (X.up.pub ? ' · Level ' + X.up.pub.lv : '') + (streakNow() ? ' · 🔥 ' + streakNow() + (streakNow() === 1 ? ' Tag' : ' Tage') : '') + '</p><p class="muted small">' + (a ? 'Aussehen änderst du in Upcurve.' : 'Melde dich an, dann kommt dein Hamster aus Upcurve.') + '</p></div></div><label class="sw"><span>Hamster auf „Heute“ zeigen</span><input type="checkbox" data-cfg="ham"' + (store.cfg('ham', true) ? ' checked' : '') + '></label></div>';
   h += sec('Konto', '', '<div class="card list">' + row('account', 'cloud', a ? esc(a.email || 'Angemeldet') : 'Mit Upcurve verbinden', a ? (s.err ? '<span class="od">' + esc(s.err) + '</span>' : s.st === 'off' ? 'Offline, wird nachgeholt' : 'Abgleich aktiv') : 'Trainings, Streak und Hamster holen, Termine sichern') + (nOld && !store.cfg('oldDone', false) ? row('old', 'save', 'Alte Planer-Einträge übernehmen', nOld + (nOld === 1 ? ' Eintrag' : ' Einträge') + ' in Upcurve gefunden') : '') + '</div>' +
     (a && X.up.at && !X.up.pub ? '<p class="muted small">Level und Streak fehlen noch: Öffne in Upcurve einmal den Bereich „Freunde“, dann erscheinen sie hier.</p>' : ''));
-  h += sec('Einstellungen', '', '<div class="card list">' + row('areas', 'tag', 'Bereiche', 'Name, Farbe, Wochenziel') + (plan ? row('gymtimes', 'gym', 'Gym-Uhrzeiten', 'Wann du an welchem Tag trainierst') : '') + row('untis', 'schule', 'Untis', !X.un ? 'Stundenplan und Entfall automatisch holen' : X.un.err ? '<span class="od">' + esc(X.un.err) + '</span>' : 'Verbunden, Stand ' + relDay(ymd(X.un.at), today()) + ' ' + toTime(new Date(X.un.at).getHours() * 60 + new Date(X.un.at).getMinutes())) + row('reminders', 'bell', 'Erinnerungen', canRemind() ? '' : 'Nur in der Android-App') + row('look', 'moon', 'Aussehen', '', store.cfg('look', 'dark') === 'light' ? 'Hell' : 'Dunkel') + '</div>');
+  h += sec('Einstellungen', '', '<div class="card list">' + row('areas', 'tag', 'Bereiche', 'Name, Farbe, Wochenziel') + (plan ? row('gymtimes', 'gym', 'Gym-Uhrzeiten', 'Wann du an welchem Tag trainierst') : '') + row('untis', 'schule', 'Untis', !X.un ? 'Stundenplan und Entfall automatisch holen' : X.un.err ? '<span class="od">' + esc(X.un.err) + '</span>' : 'Verbunden, Stand ' + relDay(ymd(X.un.at), today()) + ' ' + toTime(new Date(X.un.at).getHours() * 60 + new Date(X.un.at).getMinutes())) + (X.un && X.un.abs ? row('absent', 'tasks', 'Fehlzeiten', (n => (n ? n + ' noch offen' : 'Alles entschuldigt'))(X.un.abs.filter(a => !a.ok).length)) : '') + row('reminders', 'bell', 'Erinnerungen', canRemind() ? '' : 'Nur in der Android-App') + row('look', 'moon', 'Aussehen', '', store.cfg('look', 'dark') === 'light' ? 'Hell' : 'Dunkel') + '</div>');
   h += sec('Backup', '', '<div class="card col"><p class="muted small">Speichert alle Termine, Aufgaben und Einstellungen in einer Datei.</p><div class="row"><button class="btn grow" data-act="export">Exportieren</button><button class="btn grow" data-act="import">Importieren</button></div></div>');
   return h + '<p class="muted small" style="text-align:center">Planer ' + VERSION + '</p>';
 }

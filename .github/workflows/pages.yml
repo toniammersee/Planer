@@ -4,7 +4,9 @@ name: Web-App veröffentlichen
 # https://toniammersee.github.io/Planer/
 # Einmalig nötig: Settings → Pages → Source: „GitHub Actions“.
 on:
-  # Nur von Hand (Actions → Web-App veröffentlichen → Run workflow)
+  push:
+    branches: [main]
+    paths: ['www/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
