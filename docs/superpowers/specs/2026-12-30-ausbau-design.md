@@ -46,3 +46,9 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Doppelte Fächer `gd:<Fach>`; ohne eigene Wahl zählen die Leistungskurse aus dem Abi-Rechner doppelt.
 - Notizen `no:<id>` {t, at}. Beim Umwandeln verschwindet die Notiz erst, wenn Aufgabe oder Termin gespeichert ist.
 - Orte `ort:<id>` {n, r, pts, shop}, in Aufgaben `ort`. Geofencing mit Verweildauer, damit es beim Vorbeifahren still bleibt; nach einem Neustart des Handys wird neu angemeldet.
+
+## 1.9: Wichtige Mails
+- Gmail per IMAP mit App-Passwort statt Google-Freigabe: Die Freigabe zum Lesen von Mails verlangt eine Prüfung durch Google oder läuft im Testbetrieb nach sieben Tagen ab.
+- Nur Kopfzeilen, feste Regeln, kein fremder Dienst. Eigene Einstufung je Absender geht immer vor.
+- Lokal in `planer.mail`; Zugang nur im Android-Teil. Lehnt Google ab, wird der Zugang gelöscht und nicht weiter versucht.
+- Zwei Zeiten (`am`, `pm`), jede plant nach dem Lauf den nächsten Tag. Gemeldet wird nur Ungelesenes und jede Mail einmal.

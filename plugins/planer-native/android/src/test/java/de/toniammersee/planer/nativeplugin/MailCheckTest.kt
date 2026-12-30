@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MailCheckTest {
-    private val cfg = JSONObject("""{"words":["rechnung","frist"],"vip":["zahnarzt"],"from":{"immer@example.com":1,"nie@example.com":-1},"done":["9"]}""")
+    private val cfg = JSONObject("""{"words":["rechnung","frist"],"vip":["zahnarzt"],"from":{"immer@example.com":1,"nie@example.com":-1},"done":["99"]}""")
     private fun m(from: String, sub: String, more: String = "", promo: Boolean = false, imp: Boolean = false, seen: Boolean = false, id: String = "1", star: Boolean = false) = MailCheck.mail(id, "From: $from\r\nSubject: $sub\r\n$more\r\n".toByteArray(), 0, seen, star, promo, imp)
 
     @Test fun kopfzeilen() {
@@ -31,7 +31,7 @@ class MailCheckTest {
     }
 
     @Test fun nachricht() {
-        val l = listOf(m("Max <max@example.com>", "Hallo", id = "1"), m("Eva <eva@example.com>", "Na", id = "2"), m("Kim <kim@example.com>", "Alt", id = "3", seen = true), m("Leo <leo@example.com>", "Weg", id = "9"))
+        val l = listOf(m("Max <max@example.com>", "Hallo", id = "1"), m("Eva <eva@example.com>", "Na", id = "2"), m("Kim <kim@example.com>", "Alt", id = "3", seen = true), m("Leo <leo@example.com>", "Weg", id = "99"))
         val n = MailCheck.note(l, cfg, emptySet())!!; assertEquals("2 wichtige Mails", n.title); assertEquals("Max: Hallo\nEva: Na", n.text); assertEquals("Eine wichtige Mail", MailCheck.note(l, cfg, setOf("1"))!!.title); assertNull(MailCheck.note(l, cfg, setOf("1", "2")))
         val t = LocalDateTime.of(2026, 3, 4, 7, 0); assertEquals(1440L, MailCheck.wait("07:00", t)); assertEquals(30L, MailCheck.wait("07:30", t)); assertEquals(1380L, MailCheck.wait("06:00", t)); assertNull(MailCheck.wait("", t))
     }

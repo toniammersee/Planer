@@ -7,6 +7,7 @@ import { lifeActs, weather, syncPair, wxSearch } from './acts.js';
 import { extraActs, ekAdd, simText } from './extra.js';
 import { cashActs, cashInput, spendAnswer } from './cash.js';
 import { cleanPics, scanActs, scanInput, sharedPic } from './scan.js';
+import { mailActs, mails } from './mail.js';
 import { noteAdd, placeActs, placeInput, placeMissing, placesBack, placesSoon } from './places.js';
 import { deadline } from './spend.js';
 import { hamLook } from './hamster.js';
@@ -191,8 +192,8 @@ const ACT = {
   'old-no': () => { store.setCfg('oldDone', true); close(); },
   export: backup, import: () => $('#file').click()
 };
-const K = { open, close, fail, toast, render, go, native, paint: paintSheet, sync: () => sync(), openEv: (e, day, x) => open('ev', evDraft(e, day), x), back: () => (ui.sheet.from === 'bdays' ? open('bdays') : close()) };
-Object.assign(ACT, lifeActs(K), extraActs(K), cashActs(K), scanActs(K), placeActs(K)); K.acts = ACT;
+const K = { open, close, fail, toast, render, go, native, paint: paintSheet, plan: () => plan(true), sync: () => sync(), openEv: (e, day, x) => open('ev', evDraft(e, day), x), back: () => (ui.sheet.from === 'bdays' ? open('bdays') : close()) };
+Object.assign(ACT, lifeActs(K), extraActs(K), cashActs(K), scanActs(K), placeActs(K), mailActs(K)); K.acts = ACT;
 /* Ohne Standort „Immer“ käme keine Erinnerung am Ort */
 async function ortCheck() { if (await placeMissing() && !ui.sheet) ACT.orte(); }
 function toTomorrow(id) { const t = store.tasks.find(x => x.id === id); if (!t || t.done) return; store.put({ tasks: [{ ...t, due: addDays(today(), 1) }] }); toast('Auf morgen verschoben', true); }
@@ -374,9 +375,9 @@ addEventListener('storage', e => { if (e.key === 'planer.v1') { store.load(); pa
 addEventListener('online', () => { later(300); untis(); });
 addEventListener('offline', () => { if (X.cloud.auth) { X.sync.st = 'off'; render(); } });
 let day0 = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); placesSoon(); placesBack(K); untis(); weather(render); });
-setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); weather(render); }, 60000);
-sync(); planSoon(); placesSoon(true); untis(); weather(render); cleanPics();
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); placesSoon(); placesBack(K); untis(); mails(render); weather(render); });
+setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); mails(render); weather(render); }, 60000);
+sync(); planSoon(); placesSoon(true); untis(); mails(render); weather(render); cleanPics();
 if (document.body.classList.contains('locked')) { PN().hidePreview({ on: true }).catch(() => {}); unlock(); }
 if (canRemind() && (store.events.length || bdays().length)) plan(true);
 if (native()) { try { window.Capacitor.Plugins.LocalNotifications.addListener('localNotificationActionPerformed', e => { const x = e.notification && e.notification.extra; if (!x || x.go !== 'spend') return; if (e.inputValue) spendAnswer(K, e.inputValue, x.day); else ACT.spend({ dataset: { day: x.day } }); }); } catch (e) { /* ohne Benachrichtigungen */ }

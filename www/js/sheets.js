@@ -2,6 +2,7 @@
 import { EXTRA, subChips } from './extra.js';
 import { CASH } from './cash.js';
 import { SCAN } from './scan.js';
+import { MAIL } from './mail.js';
 import { PLACES, placeIn, placeSel } from './places.js';
 import { store, X, ui, today, esc, area, areas, ic, cv, grades, gscale, morCfg, abfCfg, wsOf, noteId, notesOf, goals, templates, paired, dbl } from './ctx.js';
 import { wrap, inp, sel, pick, seg, errLine } from './form.js';
@@ -94,4 +95,4 @@ const F = {
     return wrap('Mit Upcurve verbinden', '<p class="muted small">Melde dich mit demselben Konto an wie in Upcurve.</p><button class="btn" data-act="google"' + (s.busy ? ' disabled' : '') + '>Mit Google anmelden</button><form class="col" id="login">' + inp('E-Mail', 'email', d, 'email', 'autocomplete="username"') + inp('Passwort', 'pw', d, 'password', 'autocomplete="current-password"') + errLine(s) + '<button class="btn primary" type="submit"' + (s.busy ? ' disabled' : '') + '>' + (s.busy ? 'Einen Moment …' : 'Anmelden') + '</button></form>'); },
   old: () => { const o = importOld(X.up); return wrap('Alte Einträge übernehmen', '<p class="muted small">Aus dem früheren Planer in Upcurve. „Privat“ und „Allgemein“ landen unter Sonstiges.</p><div class="card list">' + o.events.map(e => [e.area, e.title, e.rep ? repText(e.rep) : relDay(e.day, today())]).concat(o.tasks.map(t => [t.area, t.title, t.done ? 'erledigt' : 'Aufgabe'])).slice(0, 60).map(x => '<div class="lrow" style="' + cv(x[0]) + '">' + ic(x[0]) + '<span class="grow">' + esc(x[1]) + '</span><span class="r">' + esc(x[2]) + '</span></div>').join('') + '</div><button class="btn primary" data-act="old-save">Alle übernehmen</button><button class="btn" data-act="old-no">Nicht übernehmen</button>'); }
 };
-export const sheetHtml = () => (ui.sheet ? (F[ui.sheet.t] || LIFE[ui.sheet.t] || EXTRA[ui.sheet.t] || CASH[ui.sheet.t] || SCAN[ui.sheet.t] || PLACES[ui.sheet.t])(ui.sheet) : '');
+export const sheetHtml = () => (ui.sheet ? (F[ui.sheet.t] || LIFE[ui.sheet.t] || EXTRA[ui.sheet.t] || CASH[ui.sheet.t] || SCAN[ui.sheet.t] || PLACES[ui.sheet.t] || MAIL[ui.sheet.t])(ui.sheet) : '');

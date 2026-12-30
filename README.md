@@ -9,6 +9,7 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Klausurplan einlesen**: Foto vom Plan machen, prüfen, im Kalender haben (nur Android-App)
 - **Kassenzettel** scannen und als digitalen Beleg bei Ausgaben oder Schulden aufheben
 - **Schnellnotizen**, aus denen später eine Aufgabe oder ein Termin wird
+- **Wichtige Mails** aus Gmail auf „Heute“ und als Nachricht morgens oder abends (nur Android-App)
 - **Aufgaben am Ort**: „Erinnere mich, wenn ich beim Supermarkt bin“ (nur Android-App)
 - **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
@@ -74,6 +75,12 @@ Aufgenommen wird mit dem Dokumentenscanner von Google, der keine Kamera-Berechti
 ## Aufgaben am Ort
 
 Unter Profil → Orte legt man Adressen an und erlaubt den Standort „Immer“. Android überwacht die Orte selbst (Geofencing) und weckt den Planer nach etwa einer Minute vor Ort, frühestens alle zwei Stunden je Ort. Der Planer verfolgt keinen Standort. Die angelegten Adressen liegen wie alle Einträge im eigenen Konto. Überwacht werden nur Orte, an denen gerade etwas offen ist. Code: `Places.kt`, `PlaceCheck.kt`, `www/js/places.js`.
+
+## Wichtige Mails
+
+Profil → Mails verbindet Gmail mit einem [App-Passwort](https://myaccount.google.com/apppasswords); dafür muss bei Google die Bestätigung in zwei Schritten an sein. Alles andere als ein App-Passwort lehnt der Planer ab. Gelesen wird per IMAP mit `EXAMINE`, also schreibgeschützt, und nur Absender, Betreff, Zeit und Werbe-Kennzeichen der letzten sieben Tage, nie der Inhalt. Das App-Passwort liegt mit dem Android-Keystore verschlüsselt auf dem Gerät. Mails und Regeln kommen weder ins Konto noch ins Backup.
+
+Sortiert wird auf dem Handy (`MailCheck.kt`): eigene Absender, dann Gmail-Stern, Werbung und Newsletter raus, Wörter im Betreff, persönlich geschriebene Mails, zuletzt Gmails eigene Markierung „wichtig“. `MailWorker.kt` meldet Neues zur eingestellten Zeit.
 
 ## Entwickeln
 

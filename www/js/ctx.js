@@ -11,11 +11,11 @@ import { cleanBday, isBday, bdayText } from './people.js';
 import { AREAS, COLORS } from './areas.js';
 import { ymd, nowMin, addDays, isDay, isTime, diffDays } from './dates.js';
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);
-export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), un: rd('planer.untis', null), pair: rd('planer.pair', null), wx: rd('planer.wx', null), cloud: null, sync: { st: '', err: '', ask: '' } };
+export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), un: rd('planer.untis', null), pair: rd('planer.pair', null), wx: rd('planer.wx', null), mail: rd('planer.mail', null), cloud: null, sync: { st: '', err: '', ask: '' } };
 export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), stat: 'time', tl: 'tasks', hj: ymd(new Date()), mon: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
 
 export const today = () => ymd(new Date());
@@ -102,7 +102,7 @@ const P = {
   freunde: '<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500a6 6 0 0 1 12 0M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.300a6 6 0 0 1 3.500 5.200"/>', freundin: '<path d="M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z"/>',
   arbeit: '<rect x="3.500" y="7.500" width="17" height="12" rx="2.500"/><path d="M9 7.500V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.500M3.500 12.500h17"/>', volley: '<circle cx="12" cy="12" r="8.500"/><path d="M12 12c0-4 2-7 5-8M12 12c-3.500 2-7 2-8.300 0M12 12c3.500 2 5.500 5 4.500 7.500M8 4.500c-1.500 2.500-1 5.500 4 7.500"/>',
   familie: '<path d="M4 11l8-7 8 7v9H4zM12 17.500s-3-1.800-3-3.700a1.600 1.600 0 0 1 3-.8 1.600 1.600 0 0 1 3 .8c0 1.900-3 3.700-3 3.700z"/>', sonst: '<circle cx="6" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18" cy="12" r="1.300"/>',
-  note: '<path d="M6 3.500h9l4 4v13H6zM15 3.500v4h4M9 12h7M9 15.500h7"/>', bill: '<path d="M6 3.500l2 1.500 2-1.500 2 1.500 2-1.500 2 1.500 2-1.500v17l-2-1.500-2 1.500-2-1.500-2 1.500-2-1.500-2 1.500zM9 9.500h6M9 13h6"/>', pin: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
+  mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>', note: '<path d="M6 3.500h9l4 4v13H6zM15 3.500v4h4M9 12h7M9 15.500h7"/>', bill: '<path d="M6 3.500l2 1.500 2-1.500 2 1.500 2-1.500 2 1.500 2-1.500v17l-2-1.500-2 1.500-2-1.500-2 1.500-2-1.500-2 1.500zM9 9.500h6M9 13h6"/>', pin: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
   lock: '<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500M12 14v2.500"/>', chev: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>', cloud: '<path d="M7 18.500a4 4 0 0 1-.5-8A6 6 0 0 1 18 11.500a3.500 3.500 0 0 1-.5 7z"/>', save: '<path d="M12 4v10M8 10.500l4 4 4-4M5 19.500h14"/>', moon: '<path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>', gift: '<rect x="4" y="10" width="16" height="10" rx="1.500"/><path d="M3 7h18v3H3zM12 7v13M12 7c-5 0-5-4-2.500-4S12 7 12 7s0-4 2.500-4 2.500 4-2.500 4"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', tag: '<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.500" cy="8.500" r="1"/>'
 };
