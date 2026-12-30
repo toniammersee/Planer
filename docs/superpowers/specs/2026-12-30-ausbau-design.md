@@ -11,3 +11,10 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Fehlzeiten bleiben nur auf dem Gerät.
 - Entfall prüft ein WorkManager-Auftrag etwa stündlich zwischen 5 und 22 Uhr. Die Logik (`UntisCheck.kt`) ist ohne Android testbar. Was die App schon gezeigt hat, wird nicht noch einmal gemeldet. Nach abgelehntem Zugang stoppt der Auftrag.
 - Verworfen: Prüfung über einen Server (der Untis-Schlüssel müsste das Handy verlassen).
+
+## Entscheidungen zu 1.3 und 1.4
+- Alle drei Stufen erscheinen auf Wunsch zusammen als 1.4.0.
+- Sprache läuft über die Erkennung des Handys, geteilter Text über das Teilen-Menü. Beides füllt nur ein Formular, gespeichert wird erst nach dem Prüfen.
+- Verdienst zählt alle Termine mit Uhrzeit im Bereich Arbeit, abzüglich der unbezahlten Pause.
+- Gemeinsamer Kalender: ein Dokument je Person in `planer_share`, lesbar nur für die eingetragene andere Person. Erst wenn beide sich gegenseitig eintragen, sehen beide etwas. Notiz und Bereich werden nie geteilt.
+- Verworfen: gemeinsame Termine, die beide ändern können (Konflikte, breitere Schreibrechte).

@@ -1,8 +1,12 @@
 /* Start, Bedienung und Abgleich */
-import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, dayItems, ic, paintAreas, rd, wr, gymTimes } from './ctx.js';
+import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, bdays, dayItems, ic, paintAreas, rd, wr, gymTimes } from './ctx.js';
 import { TABS, vToday, vCal, vTasks, vStats, vProfile, streakNow } from './views.js';
 import { sheetHtml, quickResult, quickPrev, needText } from './sheets.js';
-import { uid, editSeries, removeSeries, clashes, cleanEvent } from './events.js';
+import { findHtml } from './life.js';
+import { lifeActs, weather, syncPair, wxSearch } from './acts.js';
+import { parseMessage } from './message.js';
+import { isBday, bdayText } from './people.js';
+import { uid, editSeries, removeSeries, clashes, cleanEvent, cleanSubs } from './events.js';
 import { AREA_IDS } from './areas.js';
 import { addDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
 import { Cloud, merge, PARTS, G_CID } from './sync.js';
@@ -20,7 +24,7 @@ let lastTab = '';
 function render() {
   const s = X.sync, a = X.cloud.auth, st = $('.wk-s'), keep = st ? st.scrollTop : -1;
   const cls = !a ? '' : s.busy ? 'busy' : s.err ? 'err' : s.st;
-  $('#top').innerHTML = '<div class="brand">PLA<b>NER</b></div><div class="top-r">' + (streakNow() ? '<span class="pill" title="Gym-Streak aus Upcurve">🔥 ' + streakNow() + '</span>' : '') + '<button class="sync ' + cls + '" data-act="account"><i></i>' + (!a ? 'Nur auf dem Gerät' : s.err || s.ask ? 'Prüfen' : s.st === 'off' ? 'Offline' : s.busy ? 'Abgleich' : 'Gesichert') + '</button><button class="ib" data-act="go-profile" aria-label="Einstellungen">' + ic('gear') + '</button></div>';
+  $('#top').innerHTML = '<div class="brand">PLA<b>NER</b></div><div class="top-r">' + (streakNow() ? '<span class="pill" title="Gym-Streak aus Upcurve">🔥 ' + streakNow() + '</span>' : '') + '<button class="sync ' + cls + '" data-act="account"><i></i>' + (!a ? 'Nur auf dem Gerät' : s.err || s.ask ? 'Prüfen' : s.st === 'off' ? 'Offline' : s.busy ? 'Abgleich' : 'Gesichert') + '</button><button class="ib" data-act="find" aria-label="Suche">' + ic('find') + '</button></div>';
   $('#main').innerHTML = V[ui.tab]();
   $('#nav').innerHTML = TABS.map(t => '<a href="#' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[0]) + t[1] + '</a>').join('');
   const g = $('.wk-s'); if (g) g.scrollTop = keep >= 0 ? keep : (7.5 - g.dataset.from) * g.dataset.px;
@@ -62,7 +66,7 @@ const fail = m => { ui.sheet.err = m; paintSheet(); };
 function evDraft(e, occ) {
   const r = e.rep;
   return { id: e.id || '', occ: occ || e.day, title: e.title || '', area: e.area || 'sonst', allDay: !e.start, day: occ || e.day, dayEnd: e.dayEnd || '', start: e.start || '', end: e.end || '', place: e.place || '', note: e.note || '', kind: e.kind || '',
-    repeat: !r ? 'none' : r.f === 'daily' ? 'daily' : r.n === 2 ? 'biweekly' : 'weekly', wd: r && r.wd && r.wd.length ? r.wd.slice() : [dow(occ || e.day)], until: r && r.until || '', wasRep: !!r, remind: e.remind == null ? 'std' : String(e.remind), pauses: (e.pauses || []).slice(), pFrom: '', pTo: '' };
+    repeat: !r ? 'none' : r.f === 'daily' ? 'daily' : r.n === 2 ? 'biweekly' : 'weekly', wd: r && r.wd && r.wd.length ? r.wd.slice() : [dow(occ || e.day)], until: r && r.until || '', wasRep: !!r, brk: e.brk || '', share: !!e.share, remind: e.remind == null ? 'std' : String(e.remind), pauses: (e.pauses || []).slice(), pFrom: '', pTo: '' };
 }
 function evSave() {
   const d = ui.sheet.d;
@@ -75,7 +79,7 @@ function evSave() {
   if (d.repeat !== 'none' && d.until && d.until < d.day) return fail('Die Wiederholung endet vor dem Termin.');
   const wk = d.repeat === 'weekly' || d.repeat === 'biweekly'; if (wk && !d.wd.length) return fail('Wähle mindestens einen Wochentag.');
   const rep = d.repeat === 'none' ? null : { f: wk ? 'weekly' : 'daily', wd: wk ? d.wd.slice() : [], n: d.repeat === 'biweekly' ? 2 : 1, until: isDay(d.until) ? d.until : '' };
-  const p = { title: d.title.trim(), area: d.area, day: d.day, dayEnd: d.allDay && !rep ? d.dayEnd : '', start: d.allDay ? '' : d.start, end: d.allDay ? '' : d.end, place: d.place.trim(), note: d.note.trim(), kind: d.kind, rep, remind: d.remind === 'std' ? null : +d.remind, pauses: d.pauses };
+  const p = { title: d.title.trim(), area: d.area, day: d.day, dayEnd: d.allDay && !rep ? d.dayEnd : '', start: d.allDay ? '' : d.start, end: d.allDay ? '' : d.end, place: d.place.trim(), note: d.note.trim(), kind: d.kind, rep, remind: d.remind === 'std' ? null : +d.remind, pauses: d.pauses, brk: d.area === 'arbeit' ? +d.brk || 0 : 0, share: !!d.share };
   const ev = d.id && store.events.find(e => e.id === d.id);
   if (!ev) return commit([{ id: uid(), skip: [], ...p }], 'Eingetragen', p.day);
   if (ev.rep) return open('scope', {}, { ev, occ: d.occ, patch: p });
@@ -102,11 +106,13 @@ const step = (day, n) => { if (ui.cal === 'week') return addDays(day, 7 * n); co
 /* ---------- Aktionen ---------- */
 const ACT = {
   close, undo: () => { ui.cheer = 0; if (store.undo()) toast('Rückgängig gemacht'); },
-  'go-profile': () => go('profile'), 'go-today': () => { ui.day = today(); render(); },
-  quick: el => open('quick', { text: '', day: el.dataset.day || (ui.tab === 'cal' && ui.day !== today() ? ui.day : ''), s: el.dataset.s != null ? +el.dataset.s : null, over: {} }),
-  slot: (el, e) => { const r = el.getBoundingClientRect(), w = $('.wk-s').dataset, m = e.detail ? Math.floor(((e.clientY - r.top) / w.px + +w.from) * 2) * 30 : 720; ui.day = el.dataset.day; render(); open('quick', { text: '', day: el.dataset.day, s: Math.min(1410, Math.max(0, m)), over: {} }); },
+  'go-today': () => { ui.day = today(); render(); },
+  quick: el => open('quick', { text: '', day: el.dataset.day || (ui.tab === 'cal' && ui.day !== today() ? ui.day : ''), s: el.dataset.s != null ? +el.dataset.s : null, over: {} }, { mic: micOk() }),
+  slot: (el, e) => { const r = el.getBoundingClientRect(), w = $('.wk-s').dataset, m = e.detail ? Math.floor(((e.clientY - r.top) / w.px + +w.from) * 2) * 30 : 720; ui.day = el.dataset.day; render(); open('quick', { text: '', day: el.dataset.day, s: Math.min(1410, Math.max(0, m)), over: {} }, { mic: micOk() }); },
+  mic,
+  tomorrow: el => { const id = el.dataset.id; close(); toTomorrow(id); },
   'q-save': quickSave,
-  'q-more': () => { const p = quickResult(); if (p.type === 'task') open('task', { id: '', title: p.title, area: p.area, due: p.day, prio: String(p.prio), note: '' }); else open('ev', evDraft(p, p.day)); },
+  'q-more': () => { const p = quickResult(); if (p.type === 'task') open('task', { id: '', title: p.title, area: p.area, due: p.day, prio: String(p.prio), note: '', subs: [], sub: '' }); else open('ev', evDraft(p, p.day)); },
   ev: el => { const e = store.events.find(x => x.id === el.dataset.id); if (e) open('ev', evDraft(e, el.dataset.day)); },
   'ev-save': evSave,
   'ev-del': () => { const d = ui.sheet.d, ev = store.events.find(e => e.id === d.id); if (!ev) return close(); if (ev.rep) open('scope', {}, { ev, occ: d.occ, del: true }); else commit(removeSeries(ev, d.occ, 'all'), 'Gelöscht'); },
@@ -118,8 +124,8 @@ const ACT = {
   'pause-add': () => { const d = ui.sheet.d; if (!isDay(d.pFrom) || !isDay(d.pTo) || d.pTo < d.pFrom) return fail('Wähle für die Pause ein gültiges Von und Bis.'); d.pauses = d.pauses.concat({ from: d.pFrom, to: d.pTo }); d.pFrom = d.pTo = ''; pauseSave(d, 'Pause eingetragen'); },
   'pause-del': el => { const d = ui.sheet.d; d.pauses = d.pauses.filter((_, i) => i !== +el.dataset.i); pauseSave(d, 'Pause entfernt'); },
   tick: el => { const t = store.tasks.find(x => x.id === el.dataset.id); if (!t) return; const done = !t.done; if (!done) ui.cheer = 0; else cheer('Erledigt! „' + t.title.slice(0, 40) + '“ ist weg. 🎉'); store.put({ tasks: [{ ...t, done, doneAt: done ? Date.now() : 0 }] }); toast(done ? 'Erledigt' : 'Wieder offen', true); },
-  task: el => { const t = store.tasks.find(x => x.id === el.dataset.id); if (t) open('task', { id: t.id, title: t.title, area: t.area, due: t.due, prio: String(t.prio), note: t.note }); },
-  'task-save': () => { const d = ui.sheet.d; if (!d.title.trim()) return fail('Gib einen Titel ein.'); const o = store.tasks.find(x => x.id === d.id) || { id: uid(), done: false, doneAt: 0 }; store.put({ tasks: [{ ...o, title: d.title.trim(), area: d.area, due: isDay(d.due) ? d.due : '', prio: +d.prio, note: d.note.trim() }] }); close(); toast('Gespeichert', true); },
+  task: el => { const t = store.tasks.find(x => x.id === el.dataset.id); if (t) open('task', { id: t.id, title: t.title, area: t.area, due: t.due, prio: String(t.prio), note: t.note, subs: cleanSubs(t.subs), sub: '' }); },
+  'task-save': () => { const d = ui.sheet.d; if (!d.title.trim()) return fail('Gib einen Titel ein.'); const o = store.tasks.find(x => x.id === d.id) || { id: uid(), done: false, doneAt: 0 }; store.put({ tasks: [{ ...o, title: d.title.trim(), area: d.area, due: isDay(d.due) ? d.due : '', prio: +d.prio, note: d.note.trim(), subs: d.sub.trim() ? cleanSubs(d.subs.concat({ t: d.sub, d: false })) : d.subs }] }); close(); toast('Gespeichert', true); },
   'task-del': () => { store.put({ tasks: [{ id: ui.sheet.d.id, del: true }] }); close(); toast('Gelöscht', true); },
   gym: el => { const from = el.dataset.day, x = store.cfg('gx:' + from, null), t = (x && x.s ? x : gymTimes()[dow(from)]) || {}; open('gym', { from, done: !!el.dataset.done, to: x && x.to || from, s: t.s || '', e: t.e || '', all: !t.s, has: !!x }); },
   'gym-save': () => {
@@ -170,11 +176,14 @@ const ACT = {
   ham: () => { ui.ham++; ui.cheer = 0; render(); const h = $('.ham'); if (h && !RM()) { h.classList.remove('cheer'); h.classList.add('hop'); } },
   account: () => open('account', { email: '', pw: '' }), 'sync-now': () => { sync(); toast('Wird abgeglichen'); close(); },
   'sync-pick': el => { X.sync.ask = ''; const v = el.dataset.v; close(); sync(v); },
-  logout: () => { X.cloud.signOut(); X.up = emptyUp(); wr('planer.up', X.up); X.sync = { st: '', err: '', ask: '' }; close(); toast('Abgemeldet'); },
+  logout: () => { X.cloud.signOut(); X.up = emptyUp(); wr('planer.up', X.up); X.sync = { st: '', err: '', ask: '' }; X.pair = null; localStorage.removeItem('planer.pair'); close(); toast('Abgemeldet'); },
   google, old: () => open('old'), 'old-save': () => { const o = importOld(X.up), have = new Set(store.d.events.concat(store.d.tasks).map(x => x.id)), f = l => l.filter(x => !have.has(x.id)); store.put({ events: f(o.events), tasks: f(o.tasks), core: [{ id: 'oldDone', val: true }] }); close(); toast('Übernommen', true); },
   'old-no': () => { store.setCfg('oldDone', true); close(); },
   export: backup, import: () => $('#file').click()
 };
+const K = { open, close, fail, toast, render, go, native, paint: paintSheet, sync: () => sync(), openEv: (e, day) => open('ev', evDraft(e, day)), back: () => (ui.sheet.from === 'bdays' ? open('bdays') : close()) };
+Object.assign(ACT, lifeActs(K));
+function toTomorrow(id) { const t = store.tasks.find(x => x.id === id); if (!t || t.done) return; store.put({ tasks: [{ ...t, due: addDays(today(), 1) }] }); toast('Auf morgen verschoben', true); }
 function pauseSave(d, msg) { const ev = store.events.find(e => e.id === d.id); if (ev) store.put({ events: [{ ...ev, pauses: d.pauses }] }); ui.sheet.err = ''; paintSheet(); toast(msg); }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
@@ -184,6 +193,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.d; if (!k || !ui.sheet) return;
   ui.sheet.d[k] = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'q' && ui.sheet.t === 'find') { $('#found').innerHTML = findHtml(); return; }
   if (k === 'text') { $('#qprev').innerHTML = quickPrev(); return; }
   if (ui.sheet.t === 'sub') { $('#need').innerHTML = needText(); return; }
   if (k === 'start' && isTime(el.value) && $('[data-d=end]') && !ui.sheet.d.end) { ui.sheet.d.end = $('[data-d=end]').value = toTime(toMin(el.value) + 60); }
@@ -198,13 +208,32 @@ document.addEventListener('change', e => {
   if (el.id === 'file' && el.files[0]) el.files[0].text().then(t => { const n = store.import(t); paintAreas(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' importiert', true); }).catch(x => toast(x.message)).finally(() => { el.value = ''; });
 });
 document.addEventListener('submit', async e => {
-  e.preventDefault(); const s = ui.sheet; if (!s || s.t !== 'account' || s.busy) return;
+  e.preventDefault(); const s = ui.sheet; if (s && s.t === 'wx' && !s.busy) return wxSearch(K); if (!s || s.t !== 'account' || s.busy) return;
   await login(() => X.cloud.signIn(s.d.email.trim(), s.d.pw));
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.id === 'q') quickSave(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.id === 'q') quickSave(); if (e.key === 'Enter' && e.target.dataset && e.target.dataset.d === 'sub' && ui.sheet && ui.sheet.t === 'task') { e.preventDefault(); ACT['sub-add'](); } });
+/* Aufgabe nach links wischen: auf morgen */
+let sw = null;
+document.addEventListener('touchstart', e => { const r = e.target.closest('[data-tk]'); sw = r && e.touches.length === 1 ? { r, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false } : null; }, { passive: true });
+document.addEventListener('touchmove', e => { if (!sw) return; const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y; if (!sw.on) { if (Math.abs(dy) > 10) { sw = null; return; } if (dx > -12) return; sw.on = true; sw.r.classList.add('swp'); } sw.dx = Math.min(0, dx); sw.r.style.transform = 'translateX(' + Math.max(-150, sw.dx) + 'px)'; }, { passive: true });
+const swEnd = ok => { const s = sw; sw = null; if (!s || !s.on) return; s.r.style.transform = ''; s.r.classList.remove('swp'); if (ok && s.dx < -90) toTomorrow(s.r.dataset.tk); };
+document.addEventListener('touchend', () => swEnd(true), { passive: true }); document.addEventListener('touchcancel', () => swEnd(false), { passive: true });
 let tx = null;
 document.addEventListener('touchstart', e => { tx = e.target.closest('#swipe') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 document.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTouches[0].clientX - tx[0], dy = e.changedTouches[0].clientY - tx[1]; tx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { ui.day = step(ui.day, dx < 0 ? 1 : -1); render(); } }, { passive: true });
+
+/* ---------- Sprache und geteilte Nachrichten ---------- */
+const WebMic = () => window.SpeechRecognition || window.webkitSpeechRecognition, micOk = () => native() || !!WebMic();
+const listen = () => new Promise((ok, no) => { const R = new (WebMic())(); let t = ''; R.lang = 'de-DE'; R.onresult = e => { t = e.results[0][0].transcript; }; R.onerror = e => no(Object.assign(new Error(e.error), { code: e.error === 'aborted' || e.error === 'no-speech' ? 'CANCEL' : 'ERR' })); R.onend = () => ok({ text: t }); R.start(); });
+async function mic() {
+  const s = ui.sheet; if (s.busy) return; s.busy = true; s.err = ''; paintSheet(); let r = {};
+  try { r = native() ? await PN().speech() : await listen(); } catch (e) { if (e.code !== 'CANCEL') s.err = e.code === 'NONE' ? 'Auf dem Handy fehlt eine Spracherkennung, zum Beispiel die Google-App.' : 'Die Spracherkennung hat nicht geklappt. Prüfe Internet und Mikrofon-Erlaubnis.'; }
+  s.busy = false; if (ui.sheet !== s) return; if (r.text) s.d.text = r.text; paintSheet();
+}
+function shared(text) {
+  if (!String(text || '').trim()) return; const p = parseMessage(text);
+  open('ev', evDraft({ ...p, id: '', place: '' }, p.day || today()), { hint: p.found ? 'Aus deiner Nachricht übernommen. Prüfe Datum und Uhrzeit, dann speichern.' : 'In der Nachricht steht kein Datum. Trag es hier ein.' });
+}
 
 /* ---------- Konto ---------- */
 async function login(fn) {
@@ -238,6 +267,7 @@ async function sync(choice) {
     if (pulled || choice === 'cloud') { if (!store.replace(next)) throw new Error('Der Speicher auf dem Gerät ist voll.'); paintAreas(); }
     wr('planer.uid', id); await c.write(push); if (!same()) return;
     const up = await pull(c, X.up, today()); if (!same()) return;
+    await syncPair(c, same); if (!same()) return;
     X.up = up; wr('planer.up', X.up); S.err = ''; S.st = 'ok'; if (pulled) plan();
   } catch (e) { if (e.offline) { S.st = 'off'; S.err = ''; } else { S.err = e.message || 'Abgleich fehlgeschlagen.'; } } finally { S.busy = false; render(); if (again) { again = false; later(500); } }
 }
@@ -287,7 +317,7 @@ async function backup() {
   } catch (e) { if (!/cancel/i.test(e.message || '')) toast('Export fehlgeschlagen'); }
 }
 let pt = 0;
-const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d) }), ask).catch(() => 'err');
+const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d), bday: d => bdays().filter(b => isBday(b, d)).map(b => bdayText(b, d)) }), ask).catch(() => 'err');
 const planSoon = () => { if (canRemind()) { clearTimeout(pt); pt = setTimeout(plan, 1200); } };
 
 /* ---------- Start ---------- */
@@ -299,8 +329,10 @@ addEventListener('storage', e => { if (e.key === 'planer.v1') { store.load(); pa
 addEventListener('online', () => { later(300); untis(); });
 addEventListener('offline', () => { if (X.cloud.auth) { X.sync.st = 'off'; render(); } });
 let day0 = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); untis(); });
-setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); }, 60000);
-sync(); planSoon(); untis();
-if (canRemind() && store.events.length) plan(true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); untis(); weather(render); });
+setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); weather(render); }, 60000);
+sync(); planSoon(); untis(); weather(render);
+if (canRemind() && (store.events.length || bdays().length)) plan(true);
+if (native()) { try { PN().addListener('share', e => shared(e.text)); } catch (e) { /* ältere App-Hülle */ } }
+else if (location.search) { const q = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname + '#today'); shared([q.get('title'), q.get('text')].filter(Boolean).join('\n')); }
 if ('serviceWorker' in navigator && !native() && isSecureContext) navigator.serviceWorker.register('sw.js');

@@ -45,7 +45,7 @@ export const sortItems = a => a.sort((x, y) => (y.allDay - x.allDay) || x.s - y.
 
 function union(items) {
   const m = [];
-  items.filter(i => !i.allDay && !i.off).sort((a, b) => a.s - b.s).forEach(i => {
+  items.filter(i => !i.allDay && !i.off && !i.pt).sort((a, b) => a.s - b.s).forEach(i => {
     const l = m[m.length - 1];
     if (l && i.s <= l[1]) l[1] = Math.max(l[1], i.e); else m.push([i.s, i.e]);
   });
@@ -61,9 +61,9 @@ export function gaps(items, from = 420, to = 1320, min = 60) {
   if (to - c >= min) out.push({ s: c, e: to });
   return out;
 }
-/* Einträge, die sich überschneiden. off = fällt aus und belegt keine Zeit */
+/* Einträge, die sich überschneiden. off = fällt aus, pt = Termin der anderen Person: belegen keine Zeit */
 export function clashes(items) {
-  const t = items.filter(i => !i.allDay && !i.off), out = new Set();
+  const t = items.filter(i => !i.allDay && !i.off && !i.pt), out = new Set();
   t.forEach((a, i) => t.slice(i + 1).forEach(b => { if (a.s < b.e && b.s < a.e) { out.add(a); out.add(b); } }));
   return out;
 }
@@ -132,12 +132,15 @@ export function cleanEvent(x, areas) {
     dayEnd: !start && isDay(x.dayEnd) && x.dayEnd > x.day ? x.dayEnd : '', start, end: start ? (isTime(x.end) && x.end !== start ? x.end : toTime(toMin(start) + 60)) : '',
     place: str(x.place, 200), note: str(x.note, 4000), kind: ['exam', 'due'].includes(x.kind) ? x.kind : '', rep,
     skip: days(x.skip), pauses: (Array.isArray(x.pauses) ? x.pauses : []).filter(p => p && isDay(p.from) && isDay(p.to)).map(p => ({ from: p.from, to: p.to })),
-    remind: Number.isFinite(x.remind) ? x.remind : null
+    remind: Number.isFinite(x.remind) ? x.remind : null,
+    /* brk = unbezahlte Pause in Minuten, share = im gemeinsamen Kalender sichtbar */
+    ...(start && +x.brk > 0 ? { brk: Math.min(600, Math.round(+x.brk)) } : {}), ...(x.share === true ? { share: true } : {})
   };
 }
+export const cleanSubs = l => (Array.isArray(l) ? l : []).filter(s => s && str(s.t, 200).trim()).slice(0, 40).map(s => ({ t: str(s.t, 200).trim(), d: !!s.d }));
 export function cleanTask(x, areas) {
   if (!x || typeof x !== 'object' || !x.id) return null;
   if (x.del) return { id: str(x.id, 80), ts: +x.ts || 0, del: true };
   if (!str(x.title, 200).trim()) return null;
-  return { id: str(x.id, 80), ts: +x.ts || 0, title: str(x.title, 200), area: areas.includes(x.area) ? x.area : 'sonst', due: isDay(x.due) ? x.due : '', prio: x.prio ? 1 : 0, note: str(x.note, 4000), done: !!x.done, doneAt: +x.doneAt || 0 };
+  return { id: str(x.id, 80), ts: +x.ts || 0, title: str(x.title, 200), area: areas.includes(x.area) ? x.area : 'sonst', due: isDay(x.due) ? x.due : '', prio: x.prio ? 1 : 0, note: str(x.note, 4000), done: !!x.done, doneAt: +x.doneAt || 0, ...((l => (l.length ? { subs: l } : {}))(cleanSubs(x.subs))) };
 }

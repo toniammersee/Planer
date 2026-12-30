@@ -16,6 +16,12 @@ export function guardWrites(uid, writes) {
   });
   return writes;
 }
+/* Gemeinsamer Kalender: genau ein eigenes Dokument, siehe docs/firestore-gemeinsam.rules */
+const SHARE = ROOT + '/planer_share/';
+export function shareWrite(uid, d) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid || '')) throw new Error('Ungültiges Konto');
+  return { update: { name: SHARE + uid, fields: { p: { stringValue: d.p }, n: { stringValue: d.n }, e: { stringValue: d.e } } } };
+}
 const newer = (a, b) => a.ts - b.ts || (JSON.stringify(a) > JSON.stringify(b) ? 1 : JSON.stringify(a) < JSON.stringify(b) ? -1 : 0);
 /* Pro Eintrag gewinnt der spätere Stand. push = Einträge, die im Konto fehlen oder älter sind. */
 export function merge(local, remote) {
@@ -83,11 +89,14 @@ export class Cloud {
     if (r.status === 404 && !body) return null;
     const j = await r.json().catch(() => ({}));
     if (r.status === 401) { this.auth.exp = 0; throw err('Anmeldung abgelaufen. Bitte neu anmelden.', { auth: true }); }
-    if (!r.ok) throw err('Konto: ' + String(j.error && j.error.message || r.status).slice(0, 140));
+    if (!r.ok) throw err('Konto: ' + String(j.error && j.error.message || r.status).slice(0, 140), { status: r.status });
     return j;
   }
   part(id) { return this.req('/users/' + this.auth.uid + '/gt/' + id); }
   async readOwn(part) { return Object.values(readChunk(await this.part('c_planer_' + part))); }
+  /* {p: Kennung der anderen Person, n: Name, e: Termine als Text} oder null */
+  async readShare(uid) { const j = await this.req('/planer_share/' + encodeURIComponent(uid)), f = j && j.fields; return f ? Object.fromEntries(['p', 'n', 'e'].map(k => [k, String(f[k] && f[k].stringValue || '')])) : null; }
+  writeShare(d) { return this.req(':commit', { writes: [shareWrite(this.auth.uid, d)] }); }
   async write(byPart) {
     const rev = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid = this.auth.uid, writes = [];
     PARTS.forEach(p => { const l = byPart[p] || []; for (let i = 0; i < l.length; i += 300) writes.push(buildWrite(uid, p, l.slice(i, i + 300), rev)); });

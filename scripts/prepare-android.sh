@@ -14,6 +14,21 @@ fi
 # Mindestens Android 8 (API 26)
 sed -i -E 's/minSdkVersion = [0-9]+/minSdkVersion = 26/' android/variables.gradle
 
+# Planer im Teilen-Menü anbieten (Text aus WhatsApp und anderen Apps)
+python3 - <<'PY'
+p = 'android/app/src/main/AndroidManifest.xml'
+s = open(p, encoding='utf-8').read()
+if 'android.intent.action.SEND' not in s:
+    i = s.index('</activity>')
+    s = s[:i] + '''<intent-filter android:label="Termin im Planer">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        ''' + s[i:]
+    open(p, 'w', encoding='utf-8').write(s)
+PY
+
 # Versionsnummer aus package.json in die App schreiben
 VERSION=$(node -p "require('./package.json').version")
 CODE=$(node -p "const [a,b,c]=require('./package.json').version.split('.').map(Number);a*10000+b*100+c")

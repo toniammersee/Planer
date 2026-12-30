@@ -11,6 +11,7 @@ export function reminders(events, tasks, now, off = ['gym'], x = {}) {
     const day = addDays(today, n);
     const first = x.school && !off.includes('schule') && x.school(day).filter(l => !l.allDay && !l.off).sort((a, b) => a.s - b.s)[0];
     if (first) add(new Date(atTime(day, first.s) - 18e5), 'Schule: ' + first.title, 'Um ' + toTime(first.s) + ' Uhr' + (first.room ? ' · ' + first.room : ''));
+    (x.bday ? x.bday(day) : []).forEach(t => { add(atTime(addDays(day, -1), 17 * 60), '🎂 ' + t, 'Morgen'); add(atTime(day, 540), '🎂 ' + t, 'Heute, gratulieren nicht vergessen!'); });
     itemsOn(events, day).forEach(i => {
       const ev = i.ev; if (i.occ !== day || (x.hide && x.hide(ev, day)) || off.includes(ev.area) || ev.remind === -1) return;
       if (ev.kind === 'exam' || ev.kind === 'due') add(atTime(addDays(day, -1), 17 * 60), ev.title, ev.kind === 'exam' ? 'Morgen ist Prüfung.' : 'Morgen ist Abgabe.');

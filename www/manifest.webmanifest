@@ -2,6 +2,7 @@
   "name": "Planer", "short_name": "Planer", "description": "Kalender und Planer für alle Bereiche deines Lebens", "lang": "de",
   "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait",
   "background_color": "#08070F", "theme_color": "#08070F",
+  "share_target": { "action": "./", "method": "GET", "params": { "title": "title", "text": "text" } },
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

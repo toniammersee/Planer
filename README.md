@@ -4,12 +4,15 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 
 - **Heute**: Tagesablauf mit freien Lücken, fällige Aufgaben, Prüfungen mit Countdown, Hamster
 - **Kalender**: Woche und Monat, nach Bereichen filterbar, Überschneidungen markiert
-- **Aufgaben**: nach Fälligkeit sortiert
+- **Aufgaben**: nach Fälligkeit sortiert, mit Unteraufgaben; nach links wischen verschiebt auf morgen
 - **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, Gewichtung und „Was brauche ich noch?“
 - **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
+- **Geld**: Schichten, Verdienst und Schulden
+- **Geburtstage**, **Vorlagen**, **Suche** und **Wetter** für einen selbst gewählten Ort
+- **Gemeinsamer Kalender**: zwei Personen sehen gegenseitig nur einzeln freigegebene Termine
 - **Untis**: Stundenplan mit Entfall (auch als Nachricht), Vertretung, Raumwechsel, Fehlzeiten, Notizen und Hausaufgaben pro Stunde (nur Android-App, Profil → Untis)
-- **Schnell eintragen**: „Volleyball Fr 18–20 jede Woche“, „Mathe Klausur 14.1.“, „Aufgabe Vokabeln bis Do“
+- **Schnell eintragen**: „Volleyball Fr 18–20 jede Woche“, „Mathe Klausur 14.1.“, „Aufgabe Vokabeln bis Do“, getippt oder gesprochen; Nachrichten aus anderen Apps über Teilen → Planer
 
 ## Einmal einrichten
 
@@ -30,9 +33,18 @@ Den ausgegebenen Text unter **Settings → Secrets and variables → Actions** a
 ### Google-Anmeldung in der Android-App (optional)
 Mit E-Mail und Passwort nicht nötig. Sonst in Firebase, Projekt von Upcurve: **Projekteinstellungen → App hinzufügen → Android**, Paketname `de.toniammersee.planer`, SHA-1 aus `keytool -list -v -keystore planer.keystore -storepass android`.
 
+### Gemeinsamer Kalender (optional)
+Braucht einmalig eine zusätzliche Regel in der Datenbank, sonst bleibt nur diese Funktion aus:
+
+1. [Firebase-Konsole](https://console.firebase.google.com/) → Projekt von Upcurve → **Firestore Database → Regeln**.
+2. Den Inhalt von [`docs/firestore-gemeinsam.rules`](docs/firestore-gemeinsam.rules) ganz unten vor den letzten beiden schließenden Klammern `}` einfügen, sonst nichts ändern, dann **Veröffentlichen**.
+3. Denselben Block in die Datei `firestore.rules` von Upcurve übernehmen, damit er dort beim nächsten Veröffentlichen nicht verloren geht.
+
+Danach tauschen beide unter Profil → Gemeinsamer Kalender ihre Codes aus.
+
 ## Abgleich
 
-Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Trainings, Pausen, Hamster, Level und Streak und **schreibt nur** in `c_planer_core`, `c_planer_events` und `c_planer_tasks`. `guardWrites()` in `www/js/sync.js` verhindert jedes andere Ziel. Ohne Anmeldung bleibt alles auf dem Gerät.
+Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Trainings, Pausen, Hamster, Level und Streak und **schreibt nur** in `c_planer_core`, `c_planer_events` und `c_planer_tasks`. `guardWrites()` in `www/js/sync.js` verhindert jedes andere Ziel. Einzige Ausnahme ist der gemeinsame Kalender: Er schreibt das eigene Dokument in `planer_share`, mit Titel, Zeit und Ort der freigegebenen Termine. Das Wetter kommt von [Open-Meteo](https://open-meteo.com/), dorthin geht nur der Ort. Ohne Anmeldung bleibt alles auf dem Gerät.
 
 ## Untis
 

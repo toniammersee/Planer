@@ -1,5 +1,10 @@
 package de.toniammersee.planer.nativeplugin
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.result.ActivityResult
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -9,6 +14,7 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -21,10 +27,45 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Google-Anmeldung, QR-Scanner und verschlüsselte Ablage kurzer Texte. */
+/** Google-Anmeldung, QR-Scanner, Sprache, Teilen und verschlüsselte Ablage kurzer Texte. */
 @CapacitorPlugin(name = "PlanerNative")
 class PlanerNativePlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    override fun load() { take(activity?.intent) }
+
+    override fun handleOnNewIntent(intent: Intent?) {
+        super.handleOnNewIntent(intent)
+        take(intent)
+    }
+
+    /** Text, der aus einer anderen App geteilt wurde. Bleibt liegen, bis die Oberfläche zuhört. */
+    private fun take(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(4000)
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        if (!text.isNullOrBlank()) notifyListeners("share", JSObject().put("text", text), true)
+    }
+
+    /** Spracheingabe über die Erkennung des Handys, braucht keine eigene Mikrofon-Berechtigung. */
+    @PluginMethod
+    fun speech(call: PluginCall) {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE").putExtra(RecognizerIntent.EXTRA_PROMPT, "Was steht an?")
+        try { startActivityForResult(call, i, "speechDone") } catch (e: ActivityNotFoundException) { call.reject("Keine Spracherkennung", "NONE") }
+    }
+
+    @ActivityCallback
+    private fun speechDone(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val t = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        when {
+            result.resultCode == Activity.RESULT_OK && !t.isNullOrBlank() -> call.resolve(JSObject().put("text", t))
+            result.resultCode == Activity.RESULT_OK || result.resultCode == Activity.RESULT_CANCELED -> call.reject("Abgebrochen", "CANCEL")
+            else -> call.reject("Fehler " + result.resultCode, "ERR")
+        }
+    }
 
     override fun handleOnDestroy() {
         scope.cancel()

@@ -9,6 +9,7 @@ const WDP = WDS.map(w => w.join('|')).join('|');
 const wdOf = t => WDS.findIndex(w => new RegExp('^(?:' + w.join('|') + ')$', 'i').test(t));
 const MONS = ['jan(?:uar)?', 'feb(?:ruar)?', 'mär(?:z)?|maerz', 'apr(?:il)?', 'mai', 'juni?', 'juli?', 'aug(?:ust)?', 'sep(?:t(?:ember)?)?', 'okt(?:ober)?', 'nov(?:ember)?', 'dez(?:ember)?'];
 
+const NUM = ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf'];
 const SUBJ = 'schule|unterricht|mathe(?:matik)?|deutsch|englisch|französisch|spanisch|latein|italienisch|bio(?:logie)?|chemie|physik|geschichte|geo(?:graphie|grafie)?|erdkunde|informatik|wirtschaft|politik|sozialkunde|religion|ethik|kunst|musik|philosophie|vokabeln|hausaufgaben?|klausur(?:en)?|schulaufgabe|referat|seminar|lernen|abi(?:tur)?';
 /* Reihenfolge zählt: Eindeutiges zuerst */
 const AREA = [
@@ -39,6 +40,16 @@ export function parseQuick(text, now = new Date()) {
     t = t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length);
     return m;
   };
+  /* Gesprochenes und Ausgeschriebenes: „um halb sieben“, „viertel nach acht“, „18 Uhr 30“, „Samstag Abend um acht“ */
+  const num = w => (/^\d+$/.test(w) ? +w : NUM.indexOf(w.toLowerCase()) + 1), NW = '(\\d{1,2}|' + NUM.slice().reverse().join('|') + ')', sub = (re, f) => { t = t.replace(new RegExp(L + re + R, 'giu'), f); };
+  sub('viertel (vor|nach) ' + NW + '(?: uhr)?', (_, a, h) => 'um ' + (/vor/i.test(a) ? (num(h) + 23) % 24 + ':45' : num(h) + ':15') + ' Uhr');
+  sub('von ' + NW + '(?: uhr)? bis ' + NW + '(?: uhr)?(?=\\s*(?:$|[^\\s.\\d]))', (x, a, b) => (/\d/.test(a + b) ? x : 'von ' + num(a) + ' bis ' + num(b) + ' Uhr'));
+  sub('(um|ab|gegen|halb|bis) (' + NUM.join('|') + ')(?: uhr)?', (x, a, h) => (a.toLowerCase() === 'bis' ? x : a + ' ' + num(h) + (/halb/i.test(a) ? '' : ' Uhr')));
+  sub('(' + NUM.join('|') + ') uhr', (_, h) => num(h) + ' Uhr'); sub('(\\d{1,2}) uhr ([0-5]\\d)', '$1:$2 Uhr');
+  let pm = false;
+  sub('(heute|morgen|übermorgen|' + WDP + ')\\s?(früh|vormittag|mittag|nachmittag|abend|nacht)', (_, a, b) => { if (/abend|nachmittag/i.test(b)) pm = true; return a; });
+  sub('(?:abends|nachmittags|am (?:abend|nachmittag))', () => { pm = true; return ''; }); sub('(?:morgens|vormittags|am vormittag)', '');
+  t = ' ' + t.replace(/\s+/g, ' ').trim() + ' ';
   const raw = t;
   if (/!{1,3}\s*$/.test(t) || rx('wichtig').test(t)) { o.prio = 1; take('wichtig'); t = t.replace(/!+\s*$/, ' '); }
   if (take(/^\s*(?:aufgabe|to-?do|task)\s*:?(?=\s)/i)) o.type = 'task';
@@ -98,6 +109,7 @@ export function parseQuick(text, now = new Date()) {
     s = min(m[1], m[2]);
     let q; if ((q = take('(?:für )?(\\d(?:[.,]5)?) (?:std\\.?|stunden?)'))) e = s + parseFloat(q[1].replace(',', '.')) * 60;
   }
+  if (pm && s >= 60 && s < 720) { s += 720; if (e >= 0 && e < 720) e += 720; }
   if (s < 0 && s !== -1) s += 1440;
   if (s >= 0) { if (e < 0 || e % 1440 === s) e = s + 60; o.start = toTime(s); o.end = toTime(e); o.dayEnd = ''; }
 

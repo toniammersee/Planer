@@ -1,0 +1,14 @@
+    // ---------- Planer: gemeinsamer Kalender ----------
+    // Jeder schreibt nur sein eigenes Dokument. Lesen darf es außer ihm nur die eine Person,
+    // deren Kontokennung er selbst in p eingetragen hat.
+    match /planer_share/{uid} {
+      allow get: if request.auth != null
+        && (request.auth.uid == uid || (resource.data.p != '' && resource.data.p == request.auth.uid));
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['p', 'n', 'e'])
+        && request.resource.data.keys().hasAll(['p', 'n', 'e'])
+        && request.resource.data.p is string && request.resource.data.p.size() <= 128
+        && request.resource.data.n is string && request.resource.data.n.size() <= 24
+        && request.resource.data.e is string && request.resource.data.e.size() <= 500000;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
