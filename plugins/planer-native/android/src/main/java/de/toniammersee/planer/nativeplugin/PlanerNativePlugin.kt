@@ -3,13 +3,17 @@ package de.toniammersee.planer.nativeplugin
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.WindowManager
 import androidx.activity.result.ActivityResult
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -106,25 +110,49 @@ class PlanerNativePlugin : Plugin() {
         try { UntisWorker.set(context.applicationContext, call.getString("config") ?: ""); call.resolve() } catch (e: Exception) { call.reject(e.message ?: "Fehler", "ERR") }
     }
 
-    /** Ausgaben über MacroDroid: was dort einzutragen ist und wann zuletzt etwas ankam */
+    /** Ausgaben aus Benachrichtigungen: ist der Zugriff erlaubt, und welche Apps gibt es? */
     @PluginMethod
     fun payState(call: PluginCall) {
-        val ctx = context.applicationContext; val l = PayReceiver.last(ctx)
-        call.resolve(JSObject().put("action", PayReceiver.ACTION).put("pkg", ctx.packageName).put("extra", PayReceiver.EXTRA).put("code", PayReceiver.code(ctx)).put("at", l?.optLong("at") ?: 0L).put("ok", l?.optBoolean("ok") ?: false))
+        val ctx = context.applicationContext; val pm = ctx.packageManager; val on = PayListener.apps(ctx)
+        val list = JSArray()
+        try {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).filter { it.activityInfo.packageName != ctx.packageName }.distinctBy { it.activityInfo.packageName }
+                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.sortedBy { it.second.lowercase() }
+                .forEach { (id, name) -> list.put(JSObject().put("id", id).put("name", name).put("on", id in on)) }
+        } catch (e: Exception) { /* dann bleibt die Liste leer */ }
+        call.resolve(JSObject().put("access", NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)).put("apps", list))
+    }
+
+    @PluginMethod
+    fun paySet(call: PluginCall) {
+        val l = call.getArray("apps")?.toList<String>() ?: emptyList()
+        PayListener.setApps(context.applicationContext, l.toSet()); call.resolve()
     }
 
     /** Erkannte Zahlungen, die noch nicht abgeholt sind */
     @PluginMethod
     fun payTake(call: PluginCall) {
-        val out = JSArray(); val l = synchronized(PayReceiver.LOCK) { PayReceiver.read(context.applicationContext) }
+        val out = JSArray(); val l = synchronized(PayListener.LOCK) { PayListener.read(context.applicationContext) }
         for (i in 0 until l.length()) l.getJSONObject(i).let { if (!it.optBoolean("got")) out.put(JSObject().put("id", it.getString("id")).put("cents", it.getLong("c")).put("who", it.getString("who")).put("at", it.getLong("at"))) }
-        call.resolve(JSObject().put("list", out))
+        val avail = try { context.packageManager.getServiceInfo(ComponentName(context, PayListener::class.java), 0); true } catch (e: Exception) { false }
+        call.resolve(JSObject().put("list", out).put("avail", avail))
     }
 
     @PluginMethod
     fun payAck(call: PluginCall) {
         val ids = (call.getArray("ids")?.toList<String>() ?: emptyList()).toSet(); val ctx = context.applicationContext
-        try { synchronized(PayReceiver.LOCK) { val l = PayReceiver.read(ctx); for (i in 0 until l.length()) l.getJSONObject(i).let { if (it.getString("id") in ids) it.put("got", true) }; PayReceiver.write(ctx, l) }; call.resolve() } catch (e: Exception) { call.reject("Speichern fehlgeschlagen", "ERR") }
+        try { synchronized(PayListener.LOCK) { val l = PayListener.read(ctx); for (i in 0 until l.length()) l.getJSONObject(i).let { if (it.getString("id") in ids) it.put("got", true) }; PayListener.write(ctx, l) }; call.resolve() } catch (e: Exception) { call.reject("Speichern fehlgeschlagen", "ERR") }
+    }
+
+    /** Einstellungen öffnen: "access" = Benachrichtigungszugriff, sonst die App-Info des Planers */
+    @PluginMethod
+    fun openSettings(call: PluginCall) {
+        val ctx = context; val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+        val tries = if (call.getString("page") != "access") listOf(info) else listOfNotNull(
+            if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, PayListener::class.java).flattenToString()) else null,
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), info)
+        for (i in tries) try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve(); return } catch (e: Exception) { /* nächste Seite versuchen */ }
+        call.reject("Einstellungen lassen sich nicht öffnen", "ERR")
     }
 
     /** App-Sperre: Vorschau in der App-Übersicht verbergen */

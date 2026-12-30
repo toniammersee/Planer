@@ -4,7 +4,7 @@ import { TABS, vToday, vCal, vTasks, vStats, vProfile, streakNow } from './views
 import { sheetHtml, quickResult, quickPrev, needText } from './sheets.js';
 import { findHtml } from './life.js';
 import { lifeActs, weather, syncPair, wxSearch } from './acts.js';
-import { extraActs, ekAdd, simText, payPull, payLoad } from './extra.js';
+import { extraActs, ekAdd, simText, payPull, payLoad, payChange, payFilter } from './extra.js';
 import { deadline } from './spend.js';
 import { hamLook } from './hamster.js';
 import { parseMessage } from './message.js';
@@ -201,6 +201,7 @@ document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.d; if (!k || !ui.sheet) return;
   ui.sheet.d[k] = el.type === 'checkbox' ? el.checked : el.value;
   if (k === 'q' && ui.sheet.t === 'find') { $('#found').innerHTML = findHtml(); return; }
+  if (ui.sheet.t === 'payauto') { payFilter(); return; }
   if (ui.sheet.t === 'sim') { $('#simout').innerHTML = simText(); return; }
   if (k === 'text') { $('#qprev').innerHTML = quickPrev(); return; }
   if (ui.sheet.t === 'sub') { $('#need').innerHTML = needText(); return; }
@@ -212,6 +213,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.watch && X.un) { X.un.quiet = !el.checked; wr('planer.untis', X.un); if (el.checked) { plan(true).then(r => { if (r === 'denied') toast('Benachrichtigungen sind in Android ausgeschaltet'); }); untis(true); } else watch(null); }
   if (el.dataset.mor) { const c = morCfg(), m = el.dataset.mor; if (m === 'on') { store.setCfg('mor', { ...c, on: el.checked }); if (el.checked) plan(true); paintSheet(); } else if (isTime(el.value)) store.setCfg('mor', { ...c, [m]: el.value }); }
+  if (el.dataset.pay) payChange(K, el.dataset.pay, el.checked);
   if (el.dataset.abiq) { store.setCfg('abi', { ...(store.cfg('abi', null) || {}), q: el.value }); paintSheet(); }
   if (el.dataset.cfg) store.setCfg(el.dataset.cfg, el.checked);
   if (el.dataset.rem) { const off = new Set(store.cfg('remOff', ['gym'])); el.checked ? off.delete(el.dataset.rem) : off.add(el.dataset.rem); store.setCfg('remOff', [...off]); }

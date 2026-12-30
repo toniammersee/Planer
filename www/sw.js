@@ -1,6 +1,6 @@
 /* Offline-Speicher der Web-App. Erst Netz, dann Speicher. Räumt nur eigene Caches auf,
    weil Upcurve unter derselben Adresse läuft. Bei jeder Version CACHE anheben. */
-const CACHE = 'planer-v1.6.2';
+const CACHE = 'planer-v1.6.1';
 const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   ...['abi', 'acts', 'app', 'areas', 'ctx', 'dates', 'events', 'extra', 'form', 'grades', 'hamster', 'life', 'message', 'money', 'parse', 'people', 'remind', 'sheets', 'spend', 'store', 'sync', 'untis', 'upcurve', 'views', 'weather'].map(f => 'js/' + f + '.js'),
   ...['inter-latin-400', 'inter-latin-500', 'inter-latin-600', 'barlow-condensed-latin-600', 'barlow-condensed-latin-700'].map(f => 'fonts/' + f + '-normal.woff2')];
