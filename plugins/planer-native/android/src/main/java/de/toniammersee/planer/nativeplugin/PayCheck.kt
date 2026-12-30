@@ -7,6 +7,13 @@ import org.json.JSONObject
 /** Erkennt eine Zahlung in der Benachrichtigung einer Bank-App. Ohne Android, damit es sich testen lässt. */
 object PayCheck {
     data class Pay(val cents: Long, val who: String)
+    data class Msg(val app: String, val title: String, val text: String)
+
+    /** Code//App//Titel//Text, so wie MacroDroid es schickt. Ohne den richtigen Code: null. */
+    fun split(s: String, code: String): Msg? {
+        val x = s.take(1500).split("//", limit = 4); if (x.size < 4 || code.isEmpty() || x[0].trim() != code) return null
+        return Msg(x[1].trim(), x[2].trim(), x[3].trim())
+    }
 
     private const val NUM = "(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d{1,3}(?:,\\d{3})+\\.\\d{2}|\\d{1,6}[.,]\\d{2})"
     private val amount = Regex("(?<![\\d.,])([+\\-−–]?)\\s?(?:(?:€|EUR)\\s?$NUM|$NUM\\s?(?:€|EUR|Euro))(?![\\d])", RegexOption.IGNORE_CASE)
@@ -31,7 +38,7 @@ object PayCheck {
 
     /** Dieselbe Zahlung: die Nachricht wurde nur aktualisiert, oder eine zweite App meldet denselben Betrag kurz danach. */
     fun isDup(list: JSONArray, cents: Long, key: String, app: String, at: Long): Boolean = (0 until list.length()).map { list.getJSONObject(it) }.any {
-        it.getLong("c") == cents && (if (it.getString("app") == app) it.getString("k") == key && abs(at - it.getLong("at")) < 12 * 36e5 else abs(at - it.getLong("at")) < 10 * 6e4)
+        it.getLong("c") == cents && (if (it.getString("app") == app) it.getString("k") == key && abs(at - it.getLong("at")) < 2 * 6e4 else abs(at - it.getLong("at")) < 10 * 6e4)
     }
 
     /** Neue Zahlung anhängen. Abgeholte bleiben noch einen Tag stehen, damit Doppelte auffallen. */

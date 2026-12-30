@@ -11,7 +11,7 @@ import { cleanBday, isBday, bdayText } from './people.js';
 import { AREAS, COLORS } from './areas.js';
 import { ymd, nowMin, addDays, isDay, isTime, diffDays } from './dates.js';
 
-export const VERSION = '1.6.1';
+export const VERSION = '1.6.2';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);

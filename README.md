@@ -54,7 +54,7 @@ Verbunden wird mit dem QR-Code für Untis Mobile (WebUntis im Browser → Profil
 
 ## Ausgaben automatisch erfassen
 
-**Zurzeit ausgeschaltet.** Play Protect blockiert vermutlich die Installation von APKs, die Benachrichtigungen lesen wollen; deshalb steht `PayListener` seit 1.6.1 nicht im Manifest, und der Knopf fehlt. Angemeldet funktioniert es so: Geld → Automatisch. `PayListener.kt` liest Benachrichtigungen ausschließlich der ausgewählten Apps und behält davon nur Betrag, Händler und Zeit, verschlüsselt auf dem Gerät. `PayCheck.kt` erkennt die Zahlung und überspringt Geldeingänge, Freigaben, Codes und Werbung. Der Planer übernimmt sie als Ausgabe; mit Konto liegt sie wie alle Einträge in `c_planer_core`. Bankzugang oder Passwort sind nicht im Spiel. Weil die App nicht aus dem Play Store kommt, verlangt Android ab Version 13 vorher „App-Info → ⋮ → Eingeschränkte Einstellungen zulassen“.
+Nur in der Android-App: Geld → Automatisch. MacroDroid aus dem Play Store liest die Benachrichtigung der Bank-App und schickt sie als Broadcast `de.toniammersee.planer.ZAHLUNG` an den Planer (Extra `zahlung` = `Code//App//Titel//Text`). `PayReceiver.kt` nimmt nur an, was mit dem Code dieses Geräts beginnt, und behält Betrag, Händler und Zeit, verschlüsselt auf dem Gerät. `PayCheck.kt` erkennt die Zahlung und überspringt Geldeingänge, Freigaben, Codes und Werbung. Mit Konto liegt die Ausgabe wie alle Einträge in `c_planer_core`. Selbst liest der Planer keine Benachrichtigungen: 1.6.0 mit diesem Recht ließ sich nicht installieren, 1.6.1 ohne schon.
 
 ## Entwickeln
 

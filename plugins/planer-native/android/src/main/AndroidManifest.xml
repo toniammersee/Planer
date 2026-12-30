@@ -4,6 +4,9 @@
     <application>
         <!-- Lädt den QR-Scanner von Google schon bei der Installation -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
-        <!-- PayListener ist absichtlich nicht angemeldet: Play Protect blockiert die Installation von APKs mit Zugriff auf Benachrichtigungen. Siehe README. -->
+        <!-- MacroDroid reicht hier Zahlungsnachrichten herein. Selbst Benachrichtigungen lesen geht nicht: Play Protect hat 1.6.0 damit offenbar blockiert. -->
+        <receiver android:name="de.toniammersee.planer.nativeplugin.PayReceiver" android:exported="true">
+            <intent-filter><action android:name="de.toniammersee.planer.ZAHLUNG" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

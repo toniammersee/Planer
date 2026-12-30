@@ -32,3 +32,4 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Ausgaben `ag:<id>`: keine Kontoverbindung, weil freie Schnittstellen dafür eine Zulassung oder einen Server brauchen. Stattdessen Benachrichtigungen der gewählten Bank-App.
 - Abos `abo:<id>`: Eine Abbuchung zählt als Ausgabe, außer sie steht schon als solche da.
 - Morgengruß wird 14 Tage im Voraus geplant und bei jedem Öffnen erneuert. App-Sperre nur auf dem Gerät gespeichert, mit PIN des Handys als Ausweg.
+- Seit 1.6.2 kommen die Zahlungsnachrichten über MacroDroid, weil Android eine APK mit eigenem Leserecht für Benachrichtigungen offenbar blockiert.

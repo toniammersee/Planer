@@ -150,6 +150,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .abi-c{flex:none;width:26px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.abi-c.est{color:var(--muted);font-weight:400}.abi-c.out{color:var(--muted);text-decoration:line-through;font-weight:400}.abi-r{gap:6px}
 .abi-e{align-items:flex-end;flex-wrap:nowrap}.abi-e .sw{min-height:46px;gap:8px}
 .veil>*,.locked>:not(#lock){visibility:hidden!important}#lock{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}#lock .i{width:44px;height:44px;color:var(--accent-ink)}
+.cp{flex-wrap:nowrap}.cp .grow{min-width:0}.cp small{display:block}.cp code{font-size:13px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 /* Formulare und Sheets */
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field>span{font-size:12px;color:var(--muted)}
