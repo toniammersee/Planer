@@ -59,6 +59,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.Locale
 
 /** Google-Anmeldung, QR-Scanner, Belegscanner, Orte, Sprache, Texterkennung, Teilen und verschlüsselte Ablage kurzer Texte. */
@@ -141,6 +142,35 @@ class PlanerNativePlugin : Plugin() {
     @PluginMethod
     fun untisWatch(call: PluginCall) {
         try { UntisWorker.set(context.applicationContext, call.getString("config") ?: ""); call.resolve() } catch (e: Exception) { call.reject(e.message ?: "Fehler", "ERR") }
+    }
+
+    /* ---------- Wichtige Mails ---------- */
+    private fun mails(call: PluginCall, work: () -> List<Mail>) {
+        val ctx = context.applicationContext
+        scope.launch {
+            try { val l = withContext(Dispatchers.IO) { work() }; call.resolve(JSObject().put("l", MailCheck.json(l, MailBox.config(ctx)))) }
+            catch (e: MailAuthException) { call.reject("Zugang abgelehnt", "AUTH") }
+            catch (e: IOException) { call.reject("Keine Verbindung", "NET") }
+            catch (e: Exception) { call.reject("Fehler", "ERR") }
+        }
+    }
+
+    @PluginMethod
+    fun mailJoin(call: PluginCall) { mails(call) { MailBox.join(context.applicationContext, call.getString("user") ?: "", call.getString("pass") ?: "", call.getString("config") ?: "{}") } }
+
+    /** Regeln und Uhrzeiten merken; fetch = auch gleich neue Mails holen */
+    @PluginMethod
+    fun mailSync(call: PluginCall) { mails(call) { val ctx = context.applicationContext; MailBox.set(ctx, call.getString("config") ?: "{}"); if (call.getBoolean("fetch") == true) MailBox.fetch(ctx) else emptyList() } }
+
+    @PluginMethod
+    fun mailOff(call: PluginCall) { try { MailBox.off(context.applicationContext); call.resolve() } catch (e: Exception) { call.reject("Fehler", "ERR") } }
+
+    /** Gmail öffnen, sonst das eingestellte Mailprogramm */
+    @PluginMethod
+    fun mailOpen(call: PluginCall) {
+        val l = listOf(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.google.android.gm"), Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL))
+        for (i in l) try { activity.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve(); return } catch (e: Exception) { /* nächster Weg */ }
+        call.reject("Kein Mailprogramm", "NONE")
     }
 
     /** Text in einem Screenshot erkennen. Das Bild bleibt auf dem Gerät. */
