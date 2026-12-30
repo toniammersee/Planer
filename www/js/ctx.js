@@ -2,14 +2,14 @@
 import { Store } from './store.js';
 import { emptyUp, gymItems } from './upcurve.js';
 import { untisItems, replaced } from './untis.js';
-import { cleanGrade, scale, share } from './grades.js';
+import { cleanGrade, scale, share, average, half, shiftHalf, gradeLines } from './grades.js';
 import { itemsOn, sortItems, nextOcc, areaMinutes } from './events.js';
 import { cleanPay, cleanDebt } from './money.js';
 import { cleanBday, isBday, bdayText } from './people.js';
 import { AREAS, COLORS } from './areas.js';
-import { ymd, nowMin, addDays, isDay } from './dates.js';
+import { ymd, nowMin, addDays, isDay, diffDays } from './dates.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);
@@ -36,6 +36,14 @@ const recs = p => store.d.core.filter(c => !c.del && c.id.startsWith(p) && c.val
 export const grades = () => recs('gr:').map(c => cleanGrade(c.id, c.val)).filter(Boolean);
 export const gscale = () => scale(store.cfg('grades', null));
 export const wsOf = sub => share(store.cfg('gw:' + sub, (store.cfg('grades', null) || {}).ws));
+/* Alle Fächer eines Halbjahrs mit Noten l und Schnitt a, dazu der Gesamtschnitt */
+export function gradeSum(day, extra = []) {
+  const H = half(day), l = grades().filter(g => g.day >= H.from && g.day <= H.to), mean = v => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+  const S = [...new Set(l.map(g => g.sub).concat(extra))].sort((a, b) => a.localeCompare(b, 'de')).map(n => { const x = l.filter(g => g.sub === n), ws = wsOf(n); return { n, l: x, ws, a: average(x, ws) }; });
+  const of = k => mean(S.map(s => average(s.l.filter(g => g.kind === k))).filter(a => a != null));
+  return { H, S, avg: mean(S.map(s => s.a).filter(a => a != null)), s: of('s'), m: of('m') };
+}
+export function gradeTalk(day) { const g = gradeSum(day), t = today(); return gradeLines({ ...g, prev: gradeSum(shiftHalf(day, -1)).avg, ex: half(t).id === g.H.id ? exams().filter(x => x.kind === 'exam').map(x => ({ title: x.title, n: diffDays(t, x.day) })) : [], sc: gscale() }); }
 /* Stundennotizen: ln:Tag:Beginn:Fach */
 export const noteId = (day, s, title) => ('ln:' + day + ':' + s + ':' + title).slice(0, 80);
 export const noteText = id => { const v = store.cfg(id, ''); return typeof v === 'string' ? v : ''; };

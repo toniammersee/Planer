@@ -1,11 +1,11 @@
 /* Aktionen zu Vorlagen, Suche, Wetter, Geld, Geburtstagen und gemeinsamem Kalender.
    k = Werkzeuge aus app.js: open, close, fail, toast, paint, render, go, sync, native, commit */
-import { store, X, ui, today, wr, bdays, debts, pay, templates, paired } from './ctx.js';
+import { store, X, ui, today, wr, area, bdays, debts, pay, templates, paired } from './ctx.js';
 import { uid, cleanEvent, cleanSubs } from './events.js';
 import { AREA_IDS } from './areas.js';
 import { addDays, isDay, isTime, p2, parseDay, ymd } from './dates.js';
-import { cleanDebt } from './money.js';
-import { cleanBday, readCode, pack, unpack } from './people.js';
+import { cleanDebt, wageIn, setWage } from './money.js';
+import { cleanBday, readCode, newCode, isCode, showCode, pack, unpack } from './people.js';
 import { places, forecast } from './weather.js';
 
 const dec = s => (String(s).trim() ? +String(s).replace(',', '.') : NaN), com = v => String(v).replace('.', ',');
@@ -30,6 +30,16 @@ export async function syncPair(c, same) {
     /* Kein Zugriff heißt: noch nicht verbunden oder wieder getrennt. Dann verschwinden die Termine auch hier. */
     keep(o ? { p: cfg.p, n: o.n.slice(0, 24), ev: unpack(o.e), st: 'ok', at: Date.now() } : { p: cfg.p, n: '', ev: [], st: 'wait', at: Date.now() });
   } catch (e) { if (!same() || e.offline) return; keep(e.status === 403 ? { ...old, ev: [], st: 'rules' } : { ...old, st: 'err', err: e.message }); }
+}
+/* Eigener Code: der aus Upcurve, sonst ein selbst angelegter */
+export const myCode = () => { const a = X.up.pub && X.up.pub.code, b = store.cfg('pcode', ''); return isCode(a) ? a : isCode(b) ? b : ''; };
+let making = false;
+async function makeCode(k) {
+  if (making) return; making = true; const id = X.cloud.auth.uid, show = m => { if (ui.sheet && ui.sheet.t === 'pair') { ui.sheet.err = m; k.paint(); } };
+  try {
+    /* Wer in Upcurve schon einen Code hat, behält ihn */
+    const p = await X.cloud.req('/pub/' + id), u = p && p.fields && p.fields.code && p.fields.code.stringValue; if (isCode(u) && X.cloud.auth && X.cloud.auth.uid === id) { X.up.pub = { lv: 1, st: 0, ts: 0, ...X.up.pub, code: u }; return show(''); }
+    const c = newCode(); await X.cloud.addCode(c); if (X.cloud.auth && X.cloud.auth.uid === id) { store.setCfg('pcode', c); show(''); } } catch (e) { show('Dein Code ließ sich nicht anlegen: ' + e.message); } finally { making = false; }
 }
 const rec = (p, id, val) => ({ core: [{ id: id || p + uid(), val }] });
 
@@ -67,21 +77,24 @@ export const lifeActs = k => {
     'debt-save': () => { const d = D(), v = cleanDebt('x', { ...d, amt: dec(d.amt) }); if (!d.who.trim()) return k.fail('Trag ein, um wen es geht.'); if (!v || v.amt > 1e6) return k.fail('Gib einen Betrag ein, zum Beispiel 12,50.'); delete v.id; store.put(rec('sc:', d.id, v)); k.close(); k.toast('Gespeichert', true); },
     'debt-del': gone,
     'debt-paid': el => { const x = debts().find(y => y.id === el.dataset.id); if (!x) return; const { id, ...v } = x; store.put(rec('sc:', id, { ...v, paid: !v.paid })); k.toast(v.paid ? 'Wieder offen' : 'Beglichen', true); },
-    pay: () => { const p = pay(), d = { w: p.w ? com(p.w) : '' }; for (let i = 0; i < 4; i++) { const x = p.shifts[i] || { n: '', s: '', e: '', b: '' }; d['n' + i] = x.n; d['s' + i] = x.s; d['e' + i] = x.e; d['b' + i] = x.b || ''; } k.open('pay', d); },
-    'pay-save': () => { const d = D(), l = [], w = String(d.w).trim() ? dec(d.w) : 0; if (!(w >= 0 && w <= 1000)) return k.fail('Prüfe den Stundenlohn.'); for (let i = 0; i < 4; i++) { const n = d['n' + i].trim(), s = d['s' + i], e = d['e' + i]; if (!n && !s && !e) continue; if (!n || !isTime(s) || !isTime(e) || s === e) return k.fail('Die ' + (i + 1) + '. Schicht braucht Name, Beginn und Ende.'); l.push({ n, s, e, b: +d['b' + i] || 0 }); } store.setCfg('pay', { w, shifts: l }); k.close(); k.toast('Gespeichert'); },
-    shift: () => (pay().shifts.length ? k.open('shift', { m: ui.mon, i: 0, pick: {} }) : lifeOpenPay(k)),
-    'sh-type': el => { D().i = +el.dataset.i; k.paint(); }, 'sh-nav': el => { const d = D(); d.m = monthStep(d.m, +el.dataset.n); k.paint(); },
-    'sh-day': el => { const d = D(), x = el.dataset.day, p = { ...d.pick }; if (p[x] === d.i) delete p[x]; else p[x] = d.i; d.pick = p; k.paint(); },
-    'sh-save': () => { const d = D(), S = pay().shifts, days = Object.keys(d.pick).sort(); if (!days.length) return k.fail('Tippe die Tage an, an denen du arbeitest.'); store.put({ events: days.map(x => { const s = S[d.pick[x]]; return cleanEvent({ id: uid(), title: s.n, area: 'arbeit', day: x, start: s.s, end: s.e, brk: s.b }, AREA_IDS); }) }); ui.mon = d.m; k.close(); k.toast(days.length === 1 ? 'Schicht eingetragen' : days.length + ' Schichten eingetragen', true); },
+    pay: () => { const m = ui.mon.slice(0, 7), w = wageIn(pay(), m); k.open('pay', { m, w: w ? com(w) : '' }); },
+    'pay-save': () => { const d = D(), w = dec(d.w); if (!(w > 0 && w <= 1000)) return k.fail('Gib einen Stundenlohn ein, zum Beispiel 13,50.'); store.setCfg('pay', setWage(pay(), d.m, Math.round(w * 100) / 100)); k.close(); k.toast('Lohn gespeichert'); },
+    shift: () => { const { s, e, b } = pay().sh; k.open('shift', { m: ui.mon, s, e, b: b || '', pick: [] }); },
+    'sh-nav': el => { const d = D(); d.m = monthStep(d.m, +el.dataset.n); k.paint(); },
+    'sh-day': el => { const d = D(), x = el.dataset.day; d.pick = d.pick.includes(x) ? d.pick.filter(y => y !== x) : d.pick.concat(x); k.paint(); },
+    'sh-save': () => {
+      const d = D(), p = pay(), n = d.pick.length; if (!isTime(d.s) || !isTime(d.e) || d.s === d.e) return k.fail('Trag Beginn und Ende ein.'); if (!n) return k.fail('Tippe die Tage an, an denen du arbeitest.');
+      const sh = { n: p.sh.n, s: d.s, e: d.e, b: Math.max(0, Math.min(600, +d.b || 0)) };
+      store.put({ core: [{ id: 'pay', val: { ...p, sh } }], events: d.pick.slice().sort().map(day => cleanEvent({ id: uid(), title: sh.n || area('arbeit').name, area: 'arbeit', day, start: sh.s, end: sh.e, brk: sh.b }, AREA_IDS)) }); ui.mon = d.m; k.close(); k.toast(n === 1 ? 'Schicht eingetragen' : n + ' Schichten eingetragen', true);
+    },
     /* Gemeinsamer Kalender */
-    pair: () => { const c = store.cfg('pair', null) || {}; k.open('pair', { n: c.n || '', p: '' }); },
-    'pair-code': async () => { const text = 'Mein Code für den gemeinsamen Kalender im Planer: ' + X.cloud.auth.uid; try { if (k.native()) await window.Capacitor.Plugins.Share.share({ text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); k.toast('Kopiert'); } } catch (e) { if (!/cancel|abort/i.test((e.name || '') + e.message)) k.toast('Senden hat nicht geklappt'); } },
-    'pair-save': () => { const d = D(), p = readCode(d.p), n = d.n.trim(); if (!n) return k.fail('Trag deinen Namen ein.'); if (!p) return k.fail('In dem Text steckt kein gültiger Code.'); if (p === X.cloud.auth.uid) return k.fail('Das ist dein eigener Code.'); store.setCfg('pair', { p, n: n.slice(0, 24) }); X.pair = { p, n: '', ev: [], st: 'wait' }; wr('planer.pair', X.pair); k.paint(); k.sync(); },
+    pair: () => { const c = store.cfg('pair', null) || {}; k.open('pair', { n: c.n || '', p: '' }); if (X.cloud.auth && !myCode()) makeCode(k); },
+    'pair-code': async () => { const text = 'Mein Code für den gemeinsamen Kalender im Planer: ' + showCode(myCode()); try { if (k.native()) await window.Capacitor.Plugins.Share.share({ text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); k.toast('Kopiert'); } } catch (e) { if (!/cancel|abort/i.test((e.name || '') + e.message)) k.toast('Senden hat nicht geklappt'); } },
+    'pair-save': async () => { const s = ui.sheet, d = D(); let p = readCode(d.p), n = d.n.trim(); if (!n) return k.fail('Trag deinen Namen ein.'); if (!p) return k.fail('Der Code hat 8 Zeichen, zum Beispiel K7MQ 4XPA.'); if (s.busy) return; if (isCode(p)) { s.busy = true; s.err = ''; k.paint(); let u = '', m = 'Zu diesem Code gibt es kein Konto. Prüfe, ob du dich vertippt hast.'; try { u = await X.cloud.findCode(p); } catch (e) { m = e.message; } s.busy = false; if (ui.sheet !== s) return; if (!u) return k.fail(m); p = u; } if (p === X.cloud.auth.uid) return k.fail('Das ist dein eigener Code.'); store.setCfg('pair', { p, n: n.slice(0, 24) }); X.pair = { p, n: '', ev: [], st: 'wait' }; wr('planer.pair', X.pair); k.paint(); k.sync(); },
     'pair-off': () => { const c = paired(); store.setCfg('pair', { p: '', n: c ? c.n : '' }); if (X.pair) { X.pair = { ...X.pair, ev: [], n: '', st: 'wait' }; wr('planer.pair', X.pair); } k.close(); k.toast('Verbindung getrennt'); k.sync(); },
     ptn: el => k.open('ptn', { id: el.dataset.id, day: el.dataset.day })
   };
 };
-function lifeOpenPay(k) { const d = { w: pay().w ? com(pay().w) : '' }; for (let i = 0; i < 4; i++) ['n', 's', 'e', 'b'].forEach(x => { d[x + i] = ''; }); k.open('pay', d); k.toast('Leg zuerst deine Schichten fest'); }
 export async function wxSearch(k) {
   const s = ui.sheet, q = s.d.q.trim(); if (!q) return k.fail('Trag einen Ort ein.'); s.busy = true; s.err = ''; k.paint();
   try { s.d.l = await places(q); if (!s.d.l.length) s.err = 'Diesen Ort kennt der Wetterdienst nicht.'; } catch (e) { s.err = e.message; } s.busy = false; if (ui.sheet === s) k.paint();

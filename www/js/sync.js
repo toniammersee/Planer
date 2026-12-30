@@ -22,6 +22,11 @@ export function shareWrite(uid, d) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid || '')) throw new Error('Ungültiges Konto');
   return { update: { name: SHARE + uid, fields: { p: { stringValue: d.p }, n: { stringValue: d.n }, e: { stringValue: d.e } } } };
 }
+/* Neuer Freunde-Code im Verzeichnis von Upcurve: zeigt nur aufs eigene Konto, überschreibt nie einen vorhandenen */
+export function codeWrite(uid, code) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid || '') || !/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw new Error('Ungültiger Code');
+  return { update: { name: ROOT + '/codes/' + code, fields: { u: { stringValue: uid } } }, currentDocument: { exists: false } };
+}
 const newer = (a, b) => a.ts - b.ts || (JSON.stringify(a) > JSON.stringify(b) ? 1 : JSON.stringify(a) < JSON.stringify(b) ? -1 : 0);
 /* Pro Eintrag gewinnt der spätere Stand. push = Einträge, die im Konto fehlen oder älter sind. */
 export function merge(local, remote) {
@@ -97,6 +102,8 @@ export class Cloud {
   /* {p: Kennung der anderen Person, n: Name, e: Termine als Text} oder null */
   async readShare(uid) { const j = await this.req('/planer_share/' + encodeURIComponent(uid)), f = j && j.fields; return f ? Object.fromEntries(['p', 'n', 'e'].map(k => [k, String(f[k] && f[k].stringValue || '')])) : null; }
   writeShare(d) { return this.req(':commit', { writes: [shareWrite(this.auth.uid, d)] }); }
+  async findCode(code) { const j = await this.req('/codes/' + code); return j && j.fields && j.fields.u && j.fields.u.stringValue || ''; }
+  addCode(code) { return this.req(':commit', { writes: [codeWrite(this.auth.uid, code)] }); }
   async write(byPart) {
     const rev = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid = this.auth.uid, writes = [];
     PARTS.forEach(p => { const l = byPart[p] || []; for (let i = 0; i < l.length; i += 300) writes.push(buildWrite(uid, p, l.slice(i, i + 300), rev)); });

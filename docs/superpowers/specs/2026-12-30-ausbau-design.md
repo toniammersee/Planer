@@ -18,3 +18,9 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Verdienst zählt alle Termine mit Uhrzeit im Bereich Arbeit, abzüglich der unbezahlten Pause.
 - Gemeinsamer Kalender: ein Dokument je Person in `planer_share`, lesbar nur für die eingetragene andere Person. Erst wenn beide sich gegenseitig eintragen, sehen beide etwas. Notiz und Bereich werden nie geteilt.
 - Verworfen: gemeinsame Termine, die beide ändern können (Konflikte, breitere Schreibrechte).
+
+## 1.5: Rückmeldungen nach 1.4
+- Verbindungscode wie in Upcurve (8 Zeichen, Verzeichnis `codes`), keine neue Regel nötig. Bestehende Verbindungen bleiben.
+- Nur noch eine Arbeitszeit, direkt beim Eintragen der Schichten und gemerkt. Der Lohn hat ein eigenes Fenster, gilt ab dem gewählten Monat und läuft weiter, bis er geändert wird.
+- Noten getrennt nach Klausur und sonstige Note. Gespeichert wird weiter `s`/`m`, alte Noten bleiben also erhalten.
+- Gesamtschnitt ist der Mittelwert der Fachschnitte. Säulen: eine Farbe, beste zuerst, höher ist immer besser.

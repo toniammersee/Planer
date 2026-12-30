@@ -12,7 +12,7 @@ import { addDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dat
 import { Cloud, merge, PARTS, G_CID } from './sync.js';
 import { pull, emptyUp, importOld } from './upcurve.js';
 import { pull as pullUntis, parseQR, cleanLogin, untisItems, replaced, nextLesson, seenOff } from './untis.js';
-import { shiftHalf, share } from './grades.js';
+import { shiftHalf, share, level, num } from './grades.js';
 import { reminders, schedule, canRemind } from './remind.js';
 
 const $ = s => document.querySelector(s), RM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -59,7 +59,7 @@ function toast(msg, undo) {
   const t = $('#toast'); t.textContent = msg; if (undo) { const b = document.createElement('button'); b.dataset.act = 'undo'; b.textContent = 'Rückgängig'; t.append(b); }
   t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, undo ? 7000 : 3500);
 }
-function cheer(msg) { ui.cheer = Date.now() + 2600; ui.cheerMsg = msg; setTimeout(() => { if (ui.tab === 'today' && !ui.sheet) render(); }, 2700); }
+function cheer(msg) { ui.cheer = Date.now() + 2600; ui.cheerMsg = msg; setTimeout(() => { if ((ui.tab === 'today' || ui.tab === 'stats') && !ui.sheet) render(); }, 2700); }
 const fail = m => { ui.sheet.err = m; paintSheet(); };
 
 /* ---------- Formulare ---------- */
@@ -150,10 +150,12 @@ const ACT = {
   goal: el => { const l = goals(today()), g = l[+el.dataset.i]; if (!g) return; g.d = !g.d; if (!g.d) ui.cheer = 0; else cheer(l.every(x => x.d) ? 'Alle Tagesziele geschafft! Ich bin so stolz! 🎉' : '„' + g.t.slice(0, 40) + '“ geschafft! Weiter so!'); store.put({ core: [{ id: 'dz:' + today(), val: l }] }); },
   stat: el => { ui.stat = el.dataset.v; render(); }, 'hj-nav': el => { ui.hj = shiftHalf(ui.hj, +el.dataset.n); render(); }, absent: () => open('absent'),
   sub: el => openSub(el.dataset.n),
-  grade: el => { const g = grades().find(x => x.id === el.dataset.id); open('grade', g ? { ...g, v: String(g.v).replace('.', ','), w: String(g.w) } : { id: '', sub: el.dataset.n || '', v: '', kind: 's', w: '1', title: '', day: today() }); },
+  grade: el => { const g = grades().find(x => x.id === el.dataset.id); open('grade', g ? { ...g, v: String(g.v).replace('.', ','), w: String(g.w) } : { id: '', sub: el.dataset.n || '', v: '', kind: el.dataset.k || 's', w: '1', title: '', day: today() }); },
+  gkind: el => { ui.sheet.d.kind = el.dataset.v; paintSheet(); },
   'grade-save': () => {
     const d = ui.sheet.d, c = gscale(), v = dec(d.v); if (!d.sub.trim()) return fail('Trag das Fach ein.'); if (!isDay(d.day)) return fail('Wähle ein Datum.');
     if (!(v >= c.min && v <= c.max)) return fail('Der Wert muss zwischen ' + c.min + ' und ' + c.max + ' liegen.');
+    if (!d.id && level(v, c) >= .6) cheer(v === (c.up ? c.max : c.min) ? 'Besser geht’s nicht! Das müssen wir feiern! 🎉' : num(v) + ' in ' + d.sub.trim() + '! Richtig stark! 🎉');
     store.put({ core: [{ id: d.id || 'gr:' + uid(), val: { sub: d.sub.trim(), v, kind: d.kind, w: +d.w, title: d.title.trim(), day: d.day } }] }); ui.hj = d.day; close(); toast('Note gespeichert', true);
   },
   'grade-del': () => { store.put({ core: [{ id: ui.sheet.d.id, del: true }] }); close(); toast('Gelöscht', true); },

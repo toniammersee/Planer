@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paidMin, shifts, sum, cleanPay, cleanDebt, owed } from '../www/js/money.js';
-import { cleanBday, isBday, ageOn, nextBday, readCode, pack, unpack } from '../www/js/people.js';
+import { paidMin, shifts, sum, cleanPay, wageIn, setWage, cleanDebt, owed } from '../www/js/money.js';
+import { cleanBday, isBday, ageOn, nextBday, readCode, newCode, isCode, showCode, pack, unpack } from '../www/js/people.js';
 import { places, forecast, wxText, sky } from '../www/js/weather.js';
 import { parseMessage } from '../www/js/message.js';
 import { parseQuick } from '../www/js/parse.js';
 import { cleanEvent, cleanTask, clashes, gaps, areaMinutes } from '../www/js/events.js';
 import { reminders } from '../www/js/remind.js';
-import { shareWrite, Cloud } from '../www/js/sync.js';
+import { shareWrite, codeWrite, Cloud } from '../www/js/sync.js';
 const NOW = new Date(2026, 2, 4, 12), ev = x => cleanEvent({ id: 'a', title: 'T', area: 'arbeit', day: '2026-03-02', ...x }, ['arbeit', 'sonst']);
 
 test('Verdienst: Pause ab, über Mitternacht, Serie, nur Arbeit', () => {
@@ -15,7 +15,17 @@ test('Verdienst: Pause ab, über Mitternacht, Serie, nur Arbeit', () => {
   const l = shifts([ev({ start: '08:00', end: '12:00', rep: { f: 'weekly', wd: [1] } }), ev({ id: 'b', area: 'sonst', start: '08:00', end: '12:00' })], '2026-03-01', '2026-03-31', '2026-03-16', 720);
   assert.equal(l.length, 5); assert.equal(sum(l), 1200); assert.equal(l.filter(x => x.done).length, 3);
   assert.equal(shifts([ev({ start: '22:00', end: '06:00' })], '2026-03-01', '2026-03-31', '2026-03-02', 1439)[0].done, false);
-  assert.deepEqual(cleanPay({ w: -3, shifts: [{ n: 'F', s: '06:00', e: '14:00', b: 30 }, { n: '', s: '1' }] }), { w: 0, shifts: [{ n: 'F', s: '06:00', e: '14:00', b: 30 }] });
+  assert.deepEqual(cleanPay({ w: -3, shifts: [{ n: 'F', s: '06:00', e: '14:00', b: 30 }], m: { '2026-03': 12, '2026-13': 9, x: 1 } }), { w: 0, m: { '2026-03': 12 }, sh: { n: 'F', s: '06:00', e: '14:00', b: 30 } });
+});
+test('Lohn je Monat wird übernommen, bis er geändert wird', () => {
+  let p = setWage(cleanPay(null), '2026-03', 13); assert.deepEqual(['2026-02', '2026-03', '2026-09'].map(m => wageIn(p, m)), [13, 13, 13]);
+  p = setWage(p, '2026-05', 15); assert.deepEqual(['2026-04', '2026-05', '2027-01'].map(m => wageIn(p, m)), [13, 15, 15]); p = setWage(p, '2026-04', 14); assert.deepEqual(['2026-03', '2026-04', '2026-05'].map(m => wageIn(p, m)), [13, 14, 15]);
+  p = setWage(p, '2026-05', 14); assert.ok(!('2026-05' in p.m)); assert.equal(wageIn(p, '2026-05'), 14); const old = cleanPay({ w: 12 }); assert.equal(wageIn(old, '2026-03'), 12); assert.deepEqual(['2026-03', '2026-04'].map(m => wageIn(setWage(old, '2026-04', 13), m)), [12, 13]);
+});
+test('Codes wie in Upcurve', () => {
+  for (let i = 0; i < 50; i++) assert.ok(isCode(newCode())); assert.equal(showCode('K7MQ4XPA'), 'K7MQ 4XPA');
+  for (const t of ['K7MQ4XPA', 'k7mq 4xpa', 'K7MQ-4XPA', 'Mein Code für den gemeinsamen Kalender im Planer: K7MQ 4XPA']) assert.equal(readCode(t), 'K7MQ4XPA', t); assert.equal(readCode('K7MQ4XP'), ''); assert.equal(readCode('O7MQ4XP1'), '');
+  const w = codeWrite('u1', 'K7MQ4XPA'); assert.match(w.update.name, /\/codes\/K7MQ4XPA$/); assert.equal(w.currentDocument.exists, false); assert.deepEqual(Object.keys(w.update.fields), ['u']); assert.throws(() => codeWrite('u1', '../users'));
 });
 test('Schulden: offen je Richtung, Cent genau', () => {
   const l = [{ who: 'A', amt: .1, dir: 'in' }, { who: 'B', amt: .2, dir: 'in' }, { who: 'C', amt: 5, dir: 'out' }, { who: 'D', amt: 9, dir: 'in', paid: true }].map((x, i) => cleanDebt('sc:' + i, x));

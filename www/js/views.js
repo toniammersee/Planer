@@ -1,13 +1,13 @@
 /* Die fünf Ansichten als HTML-Text */
-import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, grades, wsOf, noteId, noteText, goals, bdays, debts, pay, templates, paired, wxOn, ic, cv, VERSION } from './ctx.js';
+import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, gscale, gradeSum, gradeTalk, noteId, noteText, goals, bdays, debts, pay, templates, paired, wxOn, ic, cv, VERSION } from './ctx.js';
 import { gaps, clashes, lanes } from './events.js';
 import { hamSvg, hamLook, hamMood, hamLines, HAM_ST } from './hamster.js';
 import { addDays, diffDays, dow, longDay, relDay, shortDay, toTime, weekStart, parseDay, MON, WD, dur, ymd } from './dates.js';
 import { canRemind } from './remind.js';
 import { importOld } from './upcurve.js';
 import { schoolNews, subjects, holidays } from './untis.js';
-import { average, half, num } from './grades.js';
-import { euro, shifts, sum as sumMin, owed } from './money.js';
+import { half, num, level } from './grades.js';
+import { euro, shifts, sum as sumMin, owed, wageIn } from './money.js';
 import { sky, wxText } from './weather.js';
 
 export const TABS = [['cal', 'Kalender'], ['tasks', 'Aufgaben'], ['today', 'Heute'], ['stats', 'Bilanz'], ['profile', 'Profil']];
@@ -42,6 +42,7 @@ export function vToday() {
   if (store.cfg('ham', true)) {
     const lk = hamLook(X.up, t), mood = hamMood({ cheer: ui.cheer > Date.now(), overdue: over, hour });
     const L = hamLines({ items: list, now, today: t, dueToday: open.length - over, overdue: over, doneToday: doneT.length, exams: ex, news: hour >= 16 ? schoolNews(next, 'Morgen') : list.some(i => i.un && i.e > now) ? schoolNews(list, 'Heute') : '', streak: streakNow(), tomorrow: next.find(i => !i.allDay && !i.off), hour });
+    if (ex.some(x => x.kind === 'exam') && gradeSum(t).avg != null) { const g = gradeTalk(t)[0]; if (ex.some(x => g.startsWith(x.title))) { const i = L.findIndex(x => x.startsWith(ex[0].title)); if (i >= 0) L[i] = g; else L.push(g); } }
     h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, mood, ui.cheer > Date.now() ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ui.cheer > Date.now() ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>';
   }
   const wx = wxOn(t); if (wx) h += '<button class="hol wx" data-act="wx"><span>' + sky(wx.c)[1] + '</span><span>' + wxText(wx, hour) + '</span></button>';
@@ -107,21 +108,29 @@ export function vTasks() {
 const hrs = m => (Math.round(m / 6) / 10).toLocaleString('de-DE');
 const statSeg = () => '<div class="seg"><button data-act="stat" data-v="time" aria-pressed="' + (ui.stat === 'time') + '">Zeit</button><button data-act="stat" data-v="grades" aria-pressed="' + (ui.stat === 'grades') + '">Noten</button><button data-act="stat" data-v="money" aria-pressed="' + (ui.stat === 'money') + '">Geld</button></div>';
 function vMoney() {
-  const m = parseDay(ui.mon), from = ui.mon.slice(0, 8) + '01', to = ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0, 12)), p = pay(), l = shifts(store.events, from, to, today(), minNow()), done = l.filter(x => x.done), M = a => a / 60 * p.w, D = debts(), open = D.filter(d => !d.paid), old = D.filter(d => d.paid);
+  const m = parseDay(ui.mon), from = ui.mon.slice(0, 8) + '01', to = ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0, 12)), p = pay(), l = shifts(store.events, from, to, today(), minNow()), done = l.filter(x => x.done), wg = wageIn(p, from.slice(0, 7)), M = a => a / 60 * wg, D = debts(), open = D.filter(d => !d.paid), old = D.filter(d => d.paid);
   const drow = d => '<div class="tk' + (d.paid ? ' done' : '') + '"><button class="tk-c" data-act="debt-paid" data-id="' + esc(d.id) + '" aria-pressed="' + d.paid + '" aria-label="' + esc(d.who) + ' beglichen"><span>' + (d.paid ? ic('check') : '') + '</span></button><button class="tk-b" data-act="debt" data-id="' + esc(d.id) + '"><b>' + esc(d.who) + '</b><small>' + [d.note, d.day ? 'seit ' + relDay(d.day, today()) : ''].filter(Boolean).map(esc).join(' · ') + '</small></button><b class="' + (d.dir === 'in' ? 'plus' : 'minus') + '">' + (d.dir === 'in' ? '+' : '−') + euro(d.amt) + '</b></div>';
   let h = head('Bilanz', 'Dein Geld') + statSeg() + nav(MON[m.getMonth()] + ' ' + m.getFullYear(), 'mon-nav') + '<div class="card col">' +
-    (p.w ? '<div class="row" style="align-items:baseline"><span class="big">' + euro(M(sumMin(done))) + '</span><span class="grow muted">verdient</span></div><p>' + hrs(sumMin(done)) + ' Std. gearbeitet' + (l.length > done.length ? ', mit den geplanten Schichten werden es ' + euro(M(sumMin(l))) : '') + '.</p>' : '<p>Trag deinen Stundenlohn ein, dann rechnet der Planer aus deinen Arbeitsterminen aus, was du verdienst.</p>') +
-    '<div class="row"><button class="btn primary grow" data-act="shift">Schichten eintragen</button><button class="btn" data-act="pay">Lohn</button></div></div>';
-  if (l.length) h += sec('Arbeit', l.length === 1 ? '1 Schicht' : l.length + ' Schichten', '<div class="card list">' + l.map(x => '<button class="lrow" style="' + cv('arbeit') + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic('arbeit') + '<span class="grow"><b>' + esc(x.ev.title) + '</b><small>' + relDay(x.day, today()) + ' · ' + x.ev.start + '–' + x.ev.end + (x.ev.brk ? ' · ' + x.ev.brk + ' Min. Pause' : '') + '</small></span><span class="r">' + (p.w ? euro(M(x.min)) : hrs(x.min) + ' Std.') + '</span></button>').join('') + '</div>');
+    (wg ? '<div class="row" style="align-items:baseline"><span class="big">' + euro(M(sumMin(done))) + '</span><span class="grow muted">verdient</span></div><p>' + hrs(sumMin(done)) + ' Std. gearbeitet' + (l.length > done.length ? ', mit den geplanten Schichten werden es ' + euro(M(sumMin(l))) : '') + '. Stundenlohn: ' + euro(wg) + '.</p>' : '<p>Trag deinen Stundenlohn ein, dann rechnet der Planer aus deinen Arbeitsterminen aus, was du verdienst.</p>') +
+    '<div class="row"><button class="btn primary grow" data-act="shift">Schichten eintragen</button><button class="btn" data-act="pay">' + (wg ? 'Lohn ändern' : 'Lohn eintragen') + '</button></div></div>';
+  if (l.length) h += sec('Arbeit', l.length === 1 ? '1 Schicht' : l.length + ' Schichten', '<div class="card list">' + l.map(x => '<button class="lrow" style="' + cv('arbeit') + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic('arbeit') + '<span class="grow"><b>' + esc(x.ev.title) + '</b><small>' + relDay(x.day, today()) + ' · ' + x.ev.start + '–' + x.ev.end + (x.ev.brk ? ' · ' + x.ev.brk + ' Min. Pause' : '') + '</small></span><span class="r">' + (wg ? euro(M(x.min)) : hrs(x.min) + ' Std.') + '</span></button>').join('') + '</div>');
   const a = owed(D, 'in'), b = owed(D, 'out');
   return h + sec('Schulden', [a ? 'du bekommst ' + euro(a) : '', b ? 'du schuldest ' + euro(b) : ''].filter(Boolean).join(', '), '<div class="card tks">' + (open.concat(old.slice(-10).reverse()).map(drow).join('') || '<p class="empty" style="padding-block:8px">Keine offenen Beträge.</p>') + '</div><button class="btn" data-act="debt">Betrag eintragen</button>') + '<p class="muted small">Der Verdienst ist brutto und zählt alle Termine mit Uhrzeit im Bereich ' + esc(area('arbeit').name) + '.</p>';
 }
+/* Eine Säule je Fach, beste zuerst; antippen öffnet das Fach. Die Liste darunter zeigt dieselben Werte als Text. */
+function gradeBars(S, avg) {
+  const sc = gscale(), l = S.filter(s => s.a != null).sort((a, b) => level(b.a, sc) - level(a.a, sc) || (a.n < b.n ? -1 : 1)); if (!l.length) return '';
+  const sh = n => { const i = Object.values(X.un && X.un.weeks || {}).flatMap(w => w.items).find(x => x.title === n && x.short); return (i ? i.short : n).slice(0, 4); };
+  return '<div class="card col"><b class="ct">Deine Fächer im Vergleich</b><div class="gbs"><div class="gb-l" style="bottom:calc(20px + ' + level(avg, sc) * 130 + 'px)"></div>' + l.map(s => '<button class="gb" data-act="sub" data-n="' + esc(s.n) + '" aria-label="' + esc(s.n) + ', Schnitt ' + num(s.a) + '"><span>' + num(s.a) + '</span><i style="height:' + Math.max(3, level(s.a, sc) * 130) + 'px"></i><small>' + esc(sh(s.n)) + '</small></button>').join('') + '</div><p class="muted small gb-k"><i></i>Gesamtschnitt ' + num(avg) + (sc.up ? '' : ' · höhere Säule heißt bessere Note') + '</p></div>';
+}
 function vGrades() {
-  const H = half(ui.hj), all = grades(), l = all.filter(g => g.day >= H.from && g.day <= H.to), names = [...new Set(l.map(g => g.sub).concat(H.id === half(today()).id ? subjects(X.un) : []))].sort((a, b) => a.localeCompare(b, 'de'));
-  const S = names.map(n => { const g = l.filter(x => x.sub === n); return { n, c: g.length, a: average(g, wsOf(n)) }; }), rated = S.filter(s => s.a != null), avg = rated.length ? rated.reduce((a, s) => a + s.a, 0) / rated.length : null;
-  return head('Bilanz', 'Deine Noten') + statSeg() + nav(H.label, 'hj-nav') +
-    '<div class="card col"><div class="row" style="align-items:baseline"><span class="big">' + (avg == null ? '–' : num(avg)) + '</span><span class="grow muted">Schnitt über ' + (rated.length === 1 ? '1 Fach' : rated.length + ' Fächer') + '</span></div><button class="btn primary" data-act="grade">Note eintragen</button></div>' +
-    (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + (s.c ? s.c + (s.c === 1 ? ' Note' : ' Noten') : 'noch keine Note') + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein. Mit Untis stehen deine Fächer schon hier.</p></div>') +
+  const G = gradeSum(ui.hj, half(ui.hj).id === half(today()).id ? subjects(X.un) : []), S = G.S, k = S.filter(s => s.a != null).length, ch = ui.cheer > Date.now();
+  let h = head('Bilanz', 'Deine Noten') + statSeg() + nav(G.H.label, 'hj-nav');
+  if (store.cfg('ham', true)) { const lk = hamLook(X.up, today()), L = gradeTalk(ui.hj); h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, ch ? 'cheer' : 'happy', ch ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ch ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>'; }
+  const part = (t, v) => '<div class="grow"><small>' + t + '</small><b>' + (v == null ? '–' : num(v)) + '</b></div>';
+  h += '<div class="card col"><div class="row" style="align-items:baseline"><span class="big">' + (G.avg == null ? '–' : num(G.avg)) + '</span><span class="grow muted">Gesamtschnitt' + (k ? ' aus ' + (k === 1 ? '1 Fach' : k + ' Fächern') : '') + '</span></div><div class="row parts">' + part('Klausuren', G.s) + part('Sonstige Noten', G.m) + '</div><button class="btn primary" data-act="grade">Note eintragen</button></div>' + gradeBars(S, G.avg);
+  const cnt = s => [['s', 'Klausur', 'Klausuren'], ['m', 'sonstige', 'sonstige']].map(([x, a, b]) => { const n = s.l.filter(g => g.kind === x).length; return n ? n + ' ' + (n === 1 ? a : b) : ''; }).filter(Boolean).join(', ') || 'noch keine Note';
+  return h + (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + cnt(s) + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein. Mit Untis stehen deine Fächer schon hier.</p></div>') +
     '<button class="btn" data-act="gset">Notensystem und Gewichtung</button>';
 }
 export function vStats() {
@@ -141,7 +150,7 @@ const row = (act, icon, t, s, r) => '<button class="lrow" data-act="' + act + '"
 export function vProfile() {
   const a = X.cloud.auth, lk = hamLook(X.up, today()), s = X.sync, old = a ? importOld(X.up) : { events: [], tasks: [] }, nOld = old.events.length + old.tasks.length, plan = X.up.chunks.core;
   let h = head('Profil');
-  h += '<div class="card col"><div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, 'happy', '', lk.o) + '</button><div class="grow"><h3>' + esc(lk.name) + '</h3><p class="muted small">' + HAM_ST[lk.st][1] + (X.up.pub ? ' · Level ' + X.up.pub.lv : '') + (streakNow() ? ' · 🔥 ' + streakNow() + (streakNow() === 1 ? ' Tag' : ' Tage') : '') + '</p><p class="muted small">' + (a ? 'Aussehen änderst du in Upcurve.' : 'Melde dich an, dann kommt dein Hamster aus Upcurve.') + '</p></div></div><label class="sw"><span>Hamster auf „Heute“ zeigen</span><input type="checkbox" data-cfg="ham"' + (store.cfg('ham', true) ? ' checked' : '') + '></label></div>';
+  h += '<div class="card col"><div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, 'happy', '', lk.o) + '</button><div class="grow"><h3>' + esc(lk.name) + '</h3><p class="muted small">' + HAM_ST[lk.st][1] + (X.up.pub ? ' · Level ' + X.up.pub.lv : '') + (streakNow() ? ' · 🔥 ' + streakNow() + (streakNow() === 1 ? ' Tag' : ' Tage') : '') + '</p><p class="muted small">' + (a ? 'Aussehen änderst du in Upcurve.' : 'Melde dich an, dann kommt dein Hamster aus Upcurve.') + '</p></div></div><label class="sw"><span>Hamster zeigen</span><input type="checkbox" data-cfg="ham"' + (store.cfg('ham', true) ? ' checked' : '') + '></label></div>';
   h += sec('Konto', '', '<div class="card list">' + row('account', 'cloud', a ? esc(a.email || 'Angemeldet') : 'Mit Upcurve verbinden', a ? (s.err ? '<span class="od">' + esc(s.err) + '</span>' : s.st === 'off' ? 'Offline, wird nachgeholt' : 'Abgleich aktiv') : 'Trainings, Streak und Hamster holen, Termine sichern') + (nOld && !store.cfg('oldDone', false) ? row('old', 'save', 'Alte Planer-Einträge übernehmen', nOld + (nOld === 1 ? ' Eintrag' : ' Einträge') + ' in Upcurve gefunden') : '') + '</div>' +
     (a && X.up.at && !X.up.pub ? '<p class="muted small">Level und Streak fehlen noch: Öffne in Upcurve einmal den Bereich „Freunde“, dann erscheinen sie hier.</p>' : ''));
   const pr = X.pair, nb = bdays().length, nt = templates().length, wp = store.cfg('wx', null);

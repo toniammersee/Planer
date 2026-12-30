@@ -5,10 +5,10 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Heute**: Tagesablauf mit freien Lücken, fällige Aufgaben, Prüfungen mit Countdown, Hamster
 - **Kalender**: Woche und Monat, nach Bereichen filterbar, Überschneidungen markiert
 - **Aufgaben**: nach Fälligkeit sortiert, mit Unteraufgaben; nach links wischen verschiebt auf morgen
-- **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, Gewichtung und „Was brauche ich noch?“
+- **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, getrennt nach Klausuren und sonstigen Noten, mit Säulen je Fach, Gesamtschnitt, „Was brauche ich noch?“ und Tipps vom Hamster
 - **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
-- **Geld**: Schichten, Verdienst und Schulden
+- **Geld**: Schichten, Verdienst mit Stundenlohn je Monat und Schulden
 - **Geburtstage**, **Vorlagen**, **Suche** und **Wetter** für einen selbst gewählten Ort
 - **Gemeinsamer Kalender**: zwei Personen sehen gegenseitig nur einzeln freigegebene Termine
 - **Untis**: Stundenplan mit Entfall (auch als Nachricht), Vertretung, Raumwechsel, Fehlzeiten, Notizen und Hausaufgaben pro Stunde (nur Android-App, Profil → Untis)
@@ -44,7 +44,7 @@ Danach tauschen beide unter Profil → Gemeinsamer Kalender ihre Codes aus.
 
 ## Abgleich
 
-Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Trainings, Pausen, Hamster, Level und Streak und **schreibt nur** in `c_planer_core`, `c_planer_events` und `c_planer_tasks`. `guardWrites()` in `www/js/sync.js` verhindert jedes andere Ziel. Einzige Ausnahme ist der gemeinsame Kalender: Er schreibt das eigene Dokument in `planer_share`, mit Titel, Zeit und Ort der freigegebenen Termine. Das Wetter kommt von [Open-Meteo](https://open-meteo.com/), dorthin geht nur der Ort. Ohne Anmeldung bleibt alles auf dem Gerät.
+Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Trainings, Pausen, Hamster, Level und Streak und **schreibt nur** in `c_planer_core`, `c_planer_events` und `c_planer_tasks`. `guardWrites()` in `www/js/sync.js` verhindert jedes andere Ziel. Einzige Ausnahme ist der gemeinsame Kalender: Er schreibt das eigene Dokument in `planer_share`, mit Titel, Zeit und Ort der freigegebenen Termine. Als Code dient der Freunde-Code aus Upcurve; wer noch keinen hat, bekommt beim ersten Öffnen einen neuen in `codes`, der nur aufs eigene Konto zeigt. Das Wetter kommt von [Open-Meteo](https://open-meteo.com/), dorthin geht nur der Ort. Ohne Anmeldung bleibt alles auf dem Gerät.
 
 ## Untis
 

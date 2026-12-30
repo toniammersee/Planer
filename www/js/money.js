@@ -3,11 +3,15 @@ import { occurs } from './events.js';
 import { addDays, toMin, isTime, isDay } from './dates.js';
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 export const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-/* {w: Stundenlohn, shifts: [{n, s, e, b}]} */
+/* {w: Stundenlohn von früher, m: {'JJJJ-MM': Lohn ab diesem Monat}, sh: {n, s, e, b} übliche Arbeitszeit} */
 export function cleanPay(c) {
-  c = c && typeof c === 'object' ? c : {};
-  return { w: +c.w > 0 ? Math.min(1000, +c.w) : 0, shifts: (Array.isArray(c.shifts) ? c.shifts : []).filter(x => x && str(x.n, 40) && isTime(x.s) && isTime(x.e) && x.s !== x.e).slice(0, 4).map(x => ({ n: str(x.n, 40), s: x.s, e: x.e, b: Math.max(0, Math.min(600, +x.b || 0)) })) };
+  c = c && typeof c === 'object' ? c : {}; const wage = v => (+v > 0 ? Math.min(1000, +v) : 0), x = c.sh || (Array.isArray(c.shifts) ? c.shifts : []).find(y => y && isTime(y.s) && isTime(y.e)) || {}, m = {};
+  Object.keys(c.m && typeof c.m === 'object' ? c.m : {}).forEach(k => { if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && wage(c.m[k])) m[k] = wage(c.m[k]); });
+  return { w: wage(c.w), m, sh: { n: str(x.n, 40), s: isTime(x.s) ? x.s : '', e: isTime(x.e) ? x.e : '', b: Math.max(0, Math.min(600, +x.b || 0)) } };
 }
+/* Lohn im Monat: der zuletzt gesetzte gilt weiter. Vor dem ersten Eintrag gilt der frühere, sonst der erste. */
+export function wageIn(p, month) { const k = Object.keys(p.m).sort(), l = k.filter(x => x <= month).pop(); return l ? p.m[l] : p.w || p.m[k[0]] || 0; }
+export function setWage(p, month, w) { const m = { ...p.m }; delete m[month]; if (w > 0 && w !== wageIn({ ...p, m }, month)) m[month] = w; else if (w > 0 && !Object.keys(m).some(k => k <= month) && !p.w) m[month] = w; return { ...p, m }; }
 /* Bezahlte Minuten eines Termins; end <= start geht über Mitternacht */
 export function paidMin(ev) { if (!ev.start) return 0; let m = toMin(ev.end || ev.start) - toMin(ev.start); if (m <= 0) m += 1440; return Math.max(0, m - (ev.brk || 0)); }
 /* Alle Schichten (Bereich Arbeit) mit Beginn zwischen from und to. done = schon vorbei */

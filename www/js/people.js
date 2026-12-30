@@ -13,8 +13,12 @@ export function nextBday(b, today) { for (let i = 0, d = today; i < 367; i++, d 
 export const bdayText = (b, day) => b.name + (ageOn(b, day) ? ' wird ' + ageOn(b, day) : ' hat Geburtstag');
 
 /* ---------- Gemeinsamer Kalender ---------- */
-/* Code aus einer eingefügten Nachricht holen; er ist die Kontokennung der anderen Person */
-export function readCode(text) { const t = String(text || '').trim(), m = t.match(/(?<![A-Za-z0-9])[A-Za-z0-9]{28}(?![A-Za-z0-9])/); return m ? m[0] : /^[A-Za-z0-9]{20,128}$/.test(t) ? t : ''; }
+/* Codes wie in Upcurve: 8 Zeichen ohne 0, O, 1 und I. Lange Codes aus 1.4 (Kontokennung) gehen weiter. */
+const CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(8)), x => CH[x % 32]).join('');
+export const isCode = c => /^[A-HJ-NP-Z2-9]{8}$/.test(c);
+export const showCode = c => c.slice(0, 4) + ' ' + c.slice(4);
+export function readCode(text) { const t = String(text || '').trim(), m = t.match(/(?<![A-Za-z0-9])[A-Za-z0-9]{28}(?![A-Za-z0-9])/); if (m) return m[0]; const s = t.match(/(?<![A-Za-z0-9])([A-HJ-NP-Z2-9]{4})[ -]?([A-HJ-NP-Z2-9]{4})(?![A-Za-z0-9])/), w = t.toUpperCase().replace(/[\s-]/g, ''); return s ? s[1] + s[2] : isCode(w) ? w : ''; }
 /* Nur einzeln freigegebene Termine, ohne Notiz und Bereich */
 export function pack(events, today) {
   const min = addDays(today, -31);

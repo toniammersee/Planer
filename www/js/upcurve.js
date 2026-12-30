@@ -27,7 +27,7 @@ export async function pull(cloud, up, today) {
   }));
   try {
     const p = await cloud.req('/pub/' + cloud.auth.uid), n = k => +(p && p.fields && p.fields[k] && (p.fields[k].integerValue || p.fields[k].doubleValue)) || 0;
-    out.pub = p ? { lv: n('lv'), st: n('st'), ts: n('ts') } : null;
+    out.pub = p ? { lv: n('lv'), st: n('st'), ts: n('ts'), code: String(p.fields && p.fields.code && p.fields.code.stringValue || '') } : null;
   } catch (e) { if (e.offline || e.auth) throw e; }
   return out;
 }

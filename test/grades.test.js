@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scale, SYS, average, needed, half, shiftHalf, cleanGrade, share } from '../www/js/grades.js';
+import { scale, SYS, average, needed, half, shiftHalf, cleanGrade, share, level, subjectOf, nextStep, gradeLines } from '../www/js/grades.js';
 import { nextLesson, holidays, absence, seenOff } from '../www/js/untis.js';
 const g = (v, kind = 's', w = 1) => ({ v, kind, w });
 test('Schnitt mit Gewichtung', () => {
@@ -16,6 +16,14 @@ test('Was brauche ich noch: rechnet und stimmt mit dem Schnitt überein', () => 
 test('Skalen und unbrauchbare Angaben', () => {
   assert.equal(scale(null), SYS.p15); assert.equal(scale({ sys: 'own', min: 5, max: 1 }), SYS.p15); assert.deepEqual(scale({ sys: 'own', min: 0, max: 100, up: true }), { min: 0, max: 100, up: true, step: 1 });
   assert.equal(share(''), 50); assert.equal(share(0), 0); assert.equal(share(300), 100); assert.equal(cleanGrade('a', { sub: 'M', v: 'x', day: '2026-03-02' }), null); assert.equal(cleanGrade('a', { sub: 'M', v: 5, day: '2026-03-02', w: -1 }).w, 1);
+});
+test('Säulen: höher ist immer besser', () => { assert.equal(level(15, SYS.p15), 1); assert.equal(level(1, SYS.n6), 1); assert.equal(level(6, SYS.n6), 0); });
+test('Hamster hilft mit den Noten', () => {
+  assert.equal(subjectOf('Mathe Klausur', ['Deutsch', 'Mathematik']), 'Mathematik'); assert.equal(subjectOf('Test', ['Deutsch']), '');
+  assert.deepEqual(nextStep([g(8)], 50, SYS.p15), { v: 10, to: 9 }); assert.equal(nextStep([g(15)], 50, SYS.p15), null); assert.deepEqual(nextStep([g(3)], 50, SYS.n6), { v: 1, to: 2 });
+  const S = [{ n: 'Deutsch', l: [{ ...g(12), day: '2026-03-01' }], a: 12, ws: 50 }, { n: 'Mathe', l: [{ ...g(8), day: '2026-03-02' }, { ...g(4), day: '2026-03-03' }], a: 6, ws: 50 }], L = gradeLines({ S, avg: 9, prev: 8, ex: [{ title: 'Mathe Klausur', n: 6 }], sc: SYS.p15 });
+  assert.equal(L[0], 'Mathe Klausur in 6 Tagen. Mit 9 steigst du in Mathe auf 7.'); assert.ok(L.some(x => /Deutsch ist deine Stärke/.test(x))); assert.ok(L.some(x => /In Mathe ist am meisten zu holen/.test(x))); assert.ok(L.some(x => /besser als im letzten Halbjahr/.test(x)));
+  assert.match(gradeLines({ S: [], avg: null, prev: null, ex: [], sc: SYS.p15 })[0], /erste Note/);
 });
 test('Halbjahre', () => { assert.equal(half('2026-12-30').label, '1. Halbjahr 2026/27'); assert.equal(half('2027-01-31').id, half('2026-08-01').id); assert.equal(half('2027-02-01').label, '2. Halbjahr 2026/27'); assert.equal(half(shiftHalf('2026-12-30', 1)).id, '2026-2'); assert.equal(half(shiftHalf('2026-12-30', -1)).id, '2025-2'); });
 const st = { weeks: { a: { items: [{ id: '1', ids: ['1', '2'], day: '2026-03-04', title: 'M', off: true, short: 'M' }, { id: '3', day: '2026-03-06', title: 'M', short: 'M' }] } }, hol: [{ name: 'Feiertag', from: '2026-03-06', to: '2026-03-06' }, { name: 'Osterferien', from: '2026-03-10', to: '2026-03-20' }] };
