@@ -1,19 +1,22 @@
 /* Start, Bedienung und Abgleich */
-import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, bdays, dayItems, ic, paintAreas, rd, wr, gymTimes } from './ctx.js';
+import { store, X, ui, today, area, grades, gscale, wsOf, noteId, noteText, goals, bdays, dayItems, ic, paintAreas, rd, wr, gymTimes, goalOf, exams, abos, morCfg } from './ctx.js';
 import { TABS, vToday, vCal, vTasks, vStats, vProfile, streakNow } from './views.js';
 import { sheetHtml, quickResult, quickPrev, needText } from './sheets.js';
 import { findHtml } from './life.js';
 import { lifeActs, weather, syncPair, wxSearch } from './acts.js';
+import { extraActs, ekAdd, simText, payPull, payLoad, payChange, payFilter } from './extra.js';
+import { deadline } from './spend.js';
+import { hamLook } from './hamster.js';
 import { parseMessage } from './message.js';
 import { isBday, bdayText } from './people.js';
 import { uid, editSeries, removeSeries, clashes, cleanEvent, cleanSubs } from './events.js';
 import { AREA_IDS } from './areas.js';
-import { addDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
+import { addDays, diffDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
 import { Cloud, merge, PARTS, G_CID } from './sync.js';
 import { pull, emptyUp, importOld } from './upcurve.js';
 import { pull as pullUntis, parseQR, cleanLogin, untisItems, replaced, nextLesson, seenOff } from './untis.js';
 import { shiftHalf, share, level, num } from './grades.js';
-import { reminders, schedule, canRemind } from './remind.js';
+import { reminders, schedule, canRemind, morningText } from './remind.js';
 
 const $ = s => document.querySelector(s), RM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const V = { today: vToday, cal: vCal, tasks: vTasks, stats: vStats, profile: vProfile };
@@ -22,12 +25,14 @@ const native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform &&
 /* ---------- Zeichnen ---------- */
 let lastTab = '';
 function render() {
-  const s = X.sync, a = X.cloud.auth, st = $('.wk-s'), keep = st ? st.scrollTop : -1;
+  const s = X.sync, a = X.cloud.auth, st = $('.wk-s'), keep = st ? st.scrollTop : -1, ek = $('#ekin'), ekv = ek ? [ek.value, document.activeElement === ek] : null;
   const cls = !a ? '' : s.busy ? 'busy' : s.err ? 'err' : s.st;
   $('#top').innerHTML = '<div class="brand">PLA<b>NER</b></div><div class="top-r">' + (streakNow() ? '<span class="pill" title="Gym-Streak aus Upcurve">🔥 ' + streakNow() + '</span>' : '') + '<button class="sync ' + cls + '" data-act="account"><i></i>' + (!a ? 'Nur auf dem Gerät' : s.err || s.ask ? 'Prüfen' : s.st === 'off' ? 'Offline' : s.busy ? 'Abgleich' : 'Gesichert') + '</button><button class="ib" data-act="find" aria-label="Suche">' + ic('find') + '</button></div>';
   $('#main').innerHTML = V[ui.tab]();
   $('#nav').innerHTML = TABS.map(t => '<a href="#' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[0]) + t[1] + '</a>').join('');
   const g = $('.wk-s'); if (g) g.scrollTop = keep >= 0 ? keep : (7.5 - g.dataset.from) * g.dataset.px;
+  /* Halb Getipptes in der Einkaufsliste übersteht das Neuzeichnen */
+  const en = $('#ekin'); if (ekv && en) { en.value = ekv[0]; if (ekv[1]) en.focus({ preventScroll: true }); }
   if (lastTab !== ui.tab) { lastTab = ui.tab; scrollTo(0, 0); }
 }
 let hist = false, skipPop = 0, shown = '';
@@ -100,7 +105,7 @@ function quickSave() {
   else { ui.day = p.day; commit([{ id: uid(), title: p.title, area: p.area, day: p.day, dayEnd: p.dayEnd, start: p.start, end: p.end, kind: p.kind, rep: p.rep, place: '', note: '', skip: [], pauses: [], remind: null }], 'Eingetragen', p.day); }
 }
 const dec = s => (String(s).trim() ? +String(s).replace(',', '.') : NaN);
-const openSub = n => open('sub', { n, target: '', kind: 's', w: '1', ws: wsOf(n) });
+const openSub = n => open('sub', { n, target: goalOf(n) == null ? '' : String(goalOf(n)).replace('.', ','), kind: 's', w: '1', ws: wsOf(n) });
 const step = (day, n) => { if (ui.cal === 'week') return addDays(day, 7 * n); const d = parseDay(day.slice(0, 8) + '01'); d.setMonth(d.getMonth() + n); return ymd(d); };
 
 /* ---------- Aktionen ---------- */
@@ -184,7 +189,7 @@ const ACT = {
   export: backup, import: () => $('#file').click()
 };
 const K = { open, close, fail, toast, render, go, native, paint: paintSheet, sync: () => sync(), openEv: (e, day) => open('ev', evDraft(e, day)), back: () => (ui.sheet.from === 'bdays' ? open('bdays') : close()) };
-Object.assign(ACT, lifeActs(K));
+Object.assign(ACT, lifeActs(K), extraActs(K)); K.acts = ACT;
 function toTomorrow(id) { const t = store.tasks.find(x => x.id === id); if (!t || t.done) return; store.put({ tasks: [{ ...t, due: addDays(today(), 1) }] }); toast('Auf morgen verschoben', true); }
 function pauseSave(d, msg) { const ev = store.events.find(e => e.id === d.id); if (ev) store.put({ events: [{ ...ev, pauses: d.pauses }] }); ui.sheet.err = ''; paintSheet(); toast(msg); }
 document.addEventListener('click', e => {
@@ -196,6 +201,8 @@ document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.d; if (!k || !ui.sheet) return;
   ui.sheet.d[k] = el.type === 'checkbox' ? el.checked : el.value;
   if (k === 'q' && ui.sheet.t === 'find') { $('#found').innerHTML = findHtml(); return; }
+  if (ui.sheet.t === 'payauto') { payFilter(); return; }
+  if (ui.sheet.t === 'sim') { $('#simout').innerHTML = simText(); return; }
   if (k === 'text') { $('#qprev').innerHTML = quickPrev(); return; }
   if (ui.sheet.t === 'sub') { $('#need').innerHTML = needText(); return; }
   if (k === 'start' && isTime(el.value) && $('[data-d=end]') && !ui.sheet.d.end) { ui.sheet.d.end = $('[data-d=end]').value = toTime(toMin(el.value) + 60); }
@@ -205,12 +212,16 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.watch && X.un) { X.un.quiet = !el.checked; wr('planer.untis', X.un); if (el.checked) { plan(true).then(r => { if (r === 'denied') toast('Benachrichtigungen sind in Android ausgeschaltet'); }); untis(true); } else watch(null); }
+  if (el.dataset.mor) { const c = morCfg(), m = el.dataset.mor; if (m === 'on') { store.setCfg('mor', { ...c, on: el.checked }); if (el.checked) plan(true); paintSheet(); } else if (isTime(el.value)) store.setCfg('mor', { ...c, [m]: el.value }); }
+  if (el.dataset.pay) payChange(K, el.dataset.pay, el.checked);
+  if (el.dataset.abiq) { store.setCfg('abi', { ...(store.cfg('abi', null) || {}), q: el.value }); paintSheet(); }
   if (el.dataset.cfg) store.setCfg(el.dataset.cfg, el.checked);
   if (el.dataset.rem) { const off = new Set(store.cfg('remOff', ['gym'])); el.checked ? off.delete(el.dataset.rem) : off.add(el.dataset.rem); store.setCfg('remOff', [...off]); }
   if (el.id === 'file' && el.files[0]) el.files[0].text().then(t => { const n = store.import(t); paintAreas(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' importiert', true); }).catch(x => toast(x.message)).finally(() => { el.value = ''; });
 });
 document.addEventListener('submit', async e => {
-  e.preventDefault(); const s = ui.sheet; if (s && s.t === 'wx' && !s.busy) return wxSearch(K); if (!s || s.t !== 'account' || s.busy) return;
+  e.preventDefault(); if (e.target.id === 'ekform') { const f = $('#ekin'), v = f.value; f.value = ''; ekAdd(v); $('#ekin').focus(); return; }
+  const s = ui.sheet; if (s && s.t === 'wx' && !s.busy) return wxSearch(K); if (!s || s.t !== 'account' || s.busy) return;
   await login(() => X.cloud.signIn(s.d.email.trim(), s.d.pw));
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.id === 'q') quickSave(); if (e.key === 'Enter' && e.target.dataset && e.target.dataset.d === 'sub' && ui.sheet && ui.sheet.t === 'task') { e.preventDefault(); ACT['sub-add'](); } });
@@ -271,7 +282,7 @@ async function sync(choice) {
     const up = await pull(c, X.up, today()); if (!same()) return;
     await syncPair(c, same); if (!same()) return;
     X.up = up; wr('planer.up', X.up); S.err = ''; S.st = 'ok'; if (pulled) plan();
-  } catch (e) { if (e.offline) { S.st = 'off'; S.err = ''; } else { S.err = e.message || 'Abgleich fehlgeschlagen.'; } } finally { S.busy = false; render(); if (again) { again = false; later(500); } }
+  } catch (e) { if (e.offline) { S.st = 'off'; S.err = ''; } else { S.err = e.message || 'Abgleich fehlgeschlagen.'; } } finally { S.busy = false; render(); if (again || X.again) { again = X.again = false; later(500); } }
 }
 let tm = 0; const later = ms => { clearTimeout(tm); tm = setTimeout(sync, ms); };
 
@@ -319,21 +330,39 @@ async function backup() {
   } catch (e) { if (!/cancel/i.test(e.message || '')) toast('Export fehlgeschlagen'); }
 }
 let pt = 0;
-const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d), bday: d => bdays().filter(b => isBday(b, d)).map(b => bdayText(b, d)) }), ask).catch(() => 'err');
+function morning(day) {
+  const c = morCfg(); if (!c.on) return null; const t = today(), n = [0, 6].includes(dow(day)) ? c.we : c.wd;
+  return { min: toMin(n), title: 'Guten Morgen von ' + hamLook(X.up, t).name + '! 🐹', body: morningText(dayItems(day), store.tasks.filter(x => !x.done && x.due && (x.due === day || (day === t && x.due < t))).length, exams().filter(x => x.day >= day).map(x => ({ title: x.title, n: diffDays(day, x.day) }))) };
+}
+const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d), bday: d => bdays().filter(b => isBday(b, d)).map(b => bdayText(b, d)), morning, abos: abos().map(a => ({ n: a.n, ...deadline(a, today()) })).filter(a => a.by) }), ask).catch(() => 'err');
 const planSoon = () => { if (canRemind()) { clearTimeout(pt); pt = setTimeout(plan, 1200); } };
+
+/* ---------- App-Sperre ---------- */
+let away = 0, asking = false;
+function lock() { if (!native() || !rd('planer.lock', false) || document.body.classList.contains('locked')) return; document.body.classList.add('locked'); const d = document.createElement('div'); d.id = 'lock'; d.innerHTML = '<div class="brand">PLA<b>NER</b></div>' + ic('lock') + '<p id="lockm" role="alert"></p><button class="btn primary">Entsperren</button>'; d.querySelector('button').onclick = unlock; document.body.append(d); }
+function lockOff() { document.body.classList.remove('locked'); const d = $('#lock'); if (d) d.remove(); }
+async function unlock() {
+  if (asking || !document.body.classList.contains('locked')) return; asking = true;
+  try { await PN().unlock(); lockOff(); } catch (e) {
+    /* Ohne Displaysperre käme man nie wieder hinein */
+    if (e.code === 'NONE') { localStorage.removeItem('planer.lock'); lockOff(); toast('App-Sperre aus: Dein Handy hat keine Displaysperre mehr.'); } else if ($('#lockm')) $('#lockm').textContent = e.code === 'CANCEL' ? '' : 'Das hat nicht geklappt. Versuch es noch einmal.';
+  } finally { asking = false; }
+}
+document.addEventListener('visibilitychange', () => { const B = document.body.classList; if (document.hidden) { away = Date.now(); if (native() && rd('planer.lock', false)) B.add('veil'); return; } B.remove('veil'); if (away && !asking && Date.now() - away > 6e4) { lock(); unlock(); } payPull(K); payLoad(K); });
 
 /* ---------- Start ---------- */
 X.cloud = new Cloud(rd('planer.auth', null), a => { if (a) wr('planer.auth', a); else localStorage.removeItem('planer.auth'); });
 store.onChange = ok => { render(); if (!ok) toast('Speichern fehlgeschlagen: Der Speicher ist voll.'); later(2500); planSoon(); };
-paintAreas(); go('today');
+lock(); paintAreas(); go('today');
 if (store.bad) toast('Die gespeicherten Daten waren beschädigt. Eine Kopie wurde aufgehoben.');
 addEventListener('storage', e => { if (e.key === 'planer.v1') { store.load(); paintAreas(); render(); } });
 addEventListener('online', () => { later(300); untis(); });
 addEventListener('offline', () => { if (X.cloud.auth) { X.sync.st = 'off'; render(); } });
 let day0 = today();
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); untis(); weather(render); });
-setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); weather(render); }, 60000);
-sync(); planSoon(); untis(); weather(render);
+setInterval(() => { if (document.hidden) return; payPull(K); if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); weather(render); }, 60000);
+sync(); planSoon(); untis(); weather(render); payPull(K);
+if (document.body.classList.contains('locked')) { PN().hidePreview({ on: true }).catch(() => {}); unlock(); }
 if (canRemind() && (store.events.length || bdays().length)) plan(true);
 if (native()) { try { PN().addListener('share', e => shared(e.text)); } catch (e) { /* ältere App-Hülle */ } }
 else if (location.search) { const q = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname + '#today'); shared([q.get('title'), q.get('text')].filter(Boolean).join('\n')); }

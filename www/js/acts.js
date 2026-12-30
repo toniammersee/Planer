@@ -5,7 +5,7 @@ import { uid, cleanEvent, cleanSubs } from './events.js';
 import { AREA_IDS } from './areas.js';
 import { addDays, isDay, isTime, p2, parseDay, ymd } from './dates.js';
 import { cleanDebt, wageIn, setWage } from './money.js';
-import { cleanBday, readCode, newCode, isCode, showCode, pack, unpack } from './people.js';
+import { cleanBday, readCode, newCode, isCode, showCode, pack, unpack, unpackShop } from './people.js';
 import { places, forecast } from './weather.js';
 
 const dec = s => (String(s).trim() ? +String(s).replace(',', '.') : NaN), com = v => String(v).replace('.', ',');
@@ -23,12 +23,13 @@ export async function syncPair(c, same) {
   const cfg = store.cfg('pair', null); if (!cfg || (!cfg.p && !X.pair)) return;
   const keep = x => { X.pair = x; if (x) wr('planer.pair', x); else localStorage.removeItem('planer.pair'); }, old = X.pair && X.pair.p === cfg.p ? X.pair : { p: cfg.p, n: '', ev: [] };
   try {
-    const want = { p: cfg.p || '', n: cfg.n || '', e: cfg.p ? pack(store.events, today()) : '[]' }, mine = await c.readShare(c.auth.uid); if (!same()) return;
+    const list = !!store.cfg('ekShare', false), want = { p: cfg.p || '', n: cfg.n || '', e: cfg.p ? pack(store.events, today(), list ? store.d.core : null) : '[]' }, mine = await c.readShare(c.auth.uid); if (!same()) return;
     if (!mine || ['p', 'n', 'e'].some(k => mine[k] !== want[k])) await c.writeShare(want); if (!same()) return;
     if (!cfg.p) return keep(null);
     let o = null; try { o = await c.readShare(cfg.p); } catch (e) { if (e.status !== 403) throw e; } if (!same()) return;
     /* Kein Zugriff heißt: noch nicht verbunden oder wieder getrennt. Dann verschwinden die Termine auch hier. */
-    keep(o ? { p: cfg.p, n: o.n.slice(0, 24), ev: unpack(o.e), st: 'ok', at: Date.now() } : { p: cfg.p, n: '', ev: [], st: 'wait', at: Date.now() });
+    const sl = o ? unpackShop(o.e, Date.now()) : []; if (list && store.take(sl)) X.again = true;
+    keep(o ? { p: cfg.p, n: o.n.slice(0, 24), sl: sl.filter(x => !x.del).length, ev: unpack(o.e), st: 'ok', at: Date.now() } : { p: cfg.p, n: '', ev: [], st: 'wait', at: Date.now() });
   } catch (e) { if (!same() || e.offline) return; keep(e.status === 403 ? { ...old, ev: [], st: 'rules' } : { ...old, st: 'err', err: e.message }); }
 }
 /* Eigener Code: der aus Upcurve, sonst ein selbst angelegter */

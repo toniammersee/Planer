@@ -24,3 +24,11 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Nur noch eine Arbeitszeit, direkt beim Eintragen der Schichten und gemerkt. Der Lohn hat ein eigenes Fenster, gilt ab dem gewählten Monat und läuft weiter, bis er geändert wird.
 - Noten getrennt nach Klausur und sonstige Note. Gespeichert wird weiter `s`/`m`, alte Noten bleiben also erhalten.
 - Gesamtschnitt ist der Mittelwert der Fachschnitte. Säulen: eine Farbe, beste zuerst, höher ist immer besser.
+
+## 1.6: Noten-Werkzeuge, Einkaufen, Ausgaben, Abos, Morgengruß, Sperre
+- Noten ausprobieren speichert nichts. Ziel je Fach liegt in `gz:<Fach>`, der Hamster erinnert daran.
+- Abi-Rechner nach der bundesweiten Formel: Block I = Punkte : Halbjahre × 40, Block II = Prüfungen × 4 (bei vieren × 5), Note auf Zehntel abgeschnitten. Welche Halbjahre zählen, wählt man selbst, weil das je Bundesland anders ist.
+- Einkaufsliste `ek:<id>`. Geteilt wird sie erst nach dem Einschalten, im selben Dokument wie die Termine, ohne neue Regel. Der neuere Zeitstempel gewinnt, Gelöschtes bleibt 31 Tage als Marke dabei.
+- Ausgaben `ag:<id>`: keine Kontoverbindung, weil freie Schnittstellen dafür eine Zulassung oder einen Server brauchen. Stattdessen Benachrichtigungen der gewählten Bank-App.
+- Abos `abo:<id>`: Eine Abbuchung zählt als Ausgabe, außer sie steht schon als solche da.
+- Morgengruß wird 14 Tage im Voraus geplant und bei jedem Öffnen erneuert. App-Sperre nur auf dem Gerät gespeichert, mit PIN des Handys als Ausweg.

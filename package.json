@@ -1,12 +1,12 @@
 {
   "name": "planer",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "description": "Kalender und Planer fürs Handy",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "e2e": "node test/e2e.cjs",
+    "e2e": "node test/e2e.cjs && node test/e2e-neu.cjs",
     "start": "python3 -m http.server 8770 --directory www",
     "android": "bash scripts/prepare-android.sh"
   },

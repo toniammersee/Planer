@@ -45,6 +45,12 @@ export function nextStep(l, ws, sc) {
   for (const t of [whole, Math.round((a + d * .5) * 10) / 10]) { if (t < sc.min || t > sc.max) continue; const r = needed(l, ws, { kind: 's', w: 1, target: t }, sc); if (r.st === 'ok') return { v: r.v, to: t }; }
   return null;
 }
+/* Erinnerung an das Ziel in einem Fach: {t, met} */
+export function goalLine(s, sc) {
+  if (sc.up ? s.a >= s.goal - 1e-9 : s.a <= s.goal + 1e-9) return { met: true, t: 'Ziel in ' + s.n + ' erreicht: ' + num(s.a) + ' bei Ziel ' + num(s.goal) + '! 🎯' };
+  const r = needed(s.l, s.ws, { kind: 's', w: 1, target: s.goal }, sc);
+  return { met: false, t: 'Dein Ziel in ' + s.n + ' ist ' + num(s.goal) + ', gerade stehst du bei ' + num(s.a) + '. ' + (r.st === 'ok' ? 'Mit ' + num(r.v) + ' in der nächsten Klausur schaffst du es!' : 'Das braucht mehr als eine Klausur. Schritt für Schritt!') };
+}
 /* Sprüche des Hamsters zu den Noten. S: [{n, l, a, ws}], ex: [{title, n: Tage}], prev: Schnitt im Halbjahr davor */
 export function gradeLines({ S, avg, prev, ex, sc }) {
   const R = S.filter(s => s.a != null), L = []; if (!R.length) return ['Trag deine erste Note ein. Dann passe ich mit auf deinen Schnitt auf!'];
@@ -54,6 +60,7 @@ export function gradeLines({ S, avg, prev, ex, sc }) {
   if (was != null) { if (better(all.g.v, was, sc)) L.push('Deine letzte Note in ' + all.s.n + ' hat dich nach oben gezogen. Stark! 💪'); else if (better(was, all.g.v, sc)) L.push('Die letzte Note in ' + all.s.n + ' lief nicht so gut. Das holst du wieder auf! ' + tip(all.s)); }
   const by = R.slice().sort((a, b) => (sc.up ? b.a - a.a : a.a - b.a)), top = by[0], low = by[by.length - 1];
   if (by.length > 1 && better(avg, low.a, sc)) L.push('In ' + low.n + ' ist am meisten zu holen. ' + (tip(low) || 'Bleib dran!'));
+  const gs = R.filter(s => s.goal != null).map(s => goalLine(s, sc)).sort((x, y) => x.met - y.met); if (gs[0]) L.push(gs[0].t);
   L.push(top.n + ' ist deine Stärke, mit ' + num(top.a) + '. Weiter so!');
   if (prev != null) { if (better(avg, prev, sc)) L.push('Dein Gesamtschnitt ist besser als im letzten Halbjahr. Ich bin stolz auf dich! 🎉'); else if (better(prev, avg, sc)) L.push('Im letzten Halbjahr stand dein Schnitt bei ' + num(prev) + '. Da kommen wir wieder hin!'); }
   return L.map(x => x.trim());

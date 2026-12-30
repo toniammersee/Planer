@@ -38,6 +38,8 @@ export class Store {
     if (keepUndo) this.undoList = undo;
     const ok = this.save(); this.onChange(ok); return ok;
   }
+  /* Einträge der anderen Person übernehmen, ihre Zeitstempel bleiben. Liefert die Zahl der Neuerungen. */
+  take(list) { let n = 0; list.forEach(x => { const i = this.d.core.findIndex(y => y.id === x.id); if (i < 0) this.d.core.push(x); else if (x.ts > this.d.core[i].ts) this.d.core[i] = x; else return; n++; }); if (n) this.save(); return n; }
   undo() { const u = this.undoList; this.undoList = null; if (u) this.put(u, false); return !!u; }
   cfg(id, def) { const x = this.d.core.find(c => c.id === id); return x && !x.del && x.val !== undefined && x.val !== null ? x.val : def; }
   setCfg(id, val) { return this.put({ core: [{ id, val }] }, false); }

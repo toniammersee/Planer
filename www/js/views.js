@@ -1,5 +1,5 @@
 /* Die fünf Ansichten als HTML-Text */
-import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, gscale, gradeSum, gradeTalk, noteId, noteText, goals, bdays, debts, pay, templates, paired, wxOn, ic, cv, VERSION } from './ctx.js';
+import { store, X, ui, today, minNow, esc, area, areas, dayItems, shown, weekMinutes, exams, sortTasks, gscale, gradeSum, gradeTalk, goalTalk, aboSoon, shop, rd, noteId, noteText, goals, bdays, debts, pay, templates, paired, wxOn, ic, cv, VERSION } from './ctx.js';
 import { gaps, clashes, lanes } from './events.js';
 import { hamSvg, hamLook, hamMood, hamLines, HAM_ST } from './hamster.js';
 import { addDays, diffDays, dow, longDay, relDay, shortDay, toTime, weekStart, parseDay, MON, WD, dur, ymd } from './dates.js';
@@ -8,6 +8,7 @@ import { importOld } from './upcurve.js';
 import { schoolNews, subjects, holidays } from './untis.js';
 import { half, num, level } from './grades.js';
 import { euro, shifts, sum as sumMin, owed, wageIn } from './money.js';
+import { shopView, spendView, gradeTools } from './extra.js';
 import { sky, wxText } from './weather.js';
 
 export const TABS = [['cal', 'Kalender'], ['tasks', 'Aufgaben'], ['today', 'Heute'], ['stats', 'Bilanz'], ['profile', 'Profil']];
@@ -43,6 +44,7 @@ export function vToday() {
     const lk = hamLook(X.up, t), mood = hamMood({ cheer: ui.cheer > Date.now(), overdue: over, hour });
     const L = hamLines({ items: list, now, today: t, dueToday: open.length - over, overdue: over, doneToday: doneT.length, exams: ex, news: hour >= 16 ? schoolNews(next, 'Morgen') : list.some(i => i.un && i.e > now) ? schoolNews(list, 'Heute') : '', streak: streakNow(), tomorrow: next.find(i => !i.allDay && !i.off), hour });
     if (ex.some(x => x.kind === 'exam') && gradeSum(t).avg != null) { const g = gradeTalk(t)[0]; if (ex.some(x => g.startsWith(x.title))) { const i = L.findIndex(x => x.startsWith(ex[0].title)); if (i >= 0) L[i] = g; else L.push(g); } }
+    const ab = aboSoon(7)[0], go = goalTalk(); if (ab) L.push('Denk an ' + ab.a.n + ': Du kannst nur noch bis ' + relDay(ab.d.by, t) + ' kündigen.'); if (go) L.push(go.t);
     h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, mood, ui.cheer > Date.now() ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ui.cheer > Date.now() ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>';
   }
   const wx = wxOn(t); if (wx) h += '<button class="hol wx" data-act="wx"><span>' + sky(wx.c)[1] + '</span><span>' + wxText(wx, hour) + '</span></button>';
@@ -96,9 +98,11 @@ function month(d, t) {
 }
 
 export function vTasks() {
+  const nk = shop().filter(x => !x.d).length, sg = '<div class="seg"><button data-act="tl" data-v="tasks" aria-pressed="' + (ui.tl !== 'shop') + '">Aufgaben</button><button data-act="tl" data-v="shop" aria-pressed="' + (ui.tl === 'shop') + '">Einkaufen' + (nk ? ' (' + nk + ')' : '') + '</button></div>';
+  if (ui.tl === 'shop') return head('Einkaufen', nk ? (nk === 1 ? 'Eine Sache fehlt' : nk + ' Sachen fehlen') : 'Alles da') + sg + shopView();
   const t = today(), end = addDays(weekStart(t), 6), l = shown(sortTasks(store.tasks)), o = l.filter(x => !x.done), done = l.filter(x => x.done).sort((a, b) => b.doneAt - a.doneAt);
   const G = [['Überfällig', o.filter(x => x.due && x.due < t)], ['Heute', o.filter(x => x.due === t)], ['Diese Woche', o.filter(x => x.due > t && x.due <= end)], ['Später', o.filter(x => x.due > end)], ['Ohne Datum', o.filter(x => !x.due)]];
-  let h = head('Aufgaben', o.length ? o.length + ' offen' : 'Alles erledigt') + chips();
+  let h = head('Aufgaben', o.length ? o.length + ' offen' : 'Alles erledigt') + sg + chips();
   G.forEach(g => { if (g[1].length) h += sec(g[0], g[1].length, '<div class="card tks">' + g[1].map(taskRow).join('') + '</div>'); });
   if (!o.length) h += '<div class="card"><p class="empty">Keine offenen Aufgaben. Mit dem Plus unten rechts legst du eine an, zum Beispiel „Aufgabe Vokabeln bis Freitag“.</p></div>';
   if (done.length) h += '<section><button class="link" style="align-self:flex-start" data-act="show-done" aria-expanded="' + ui.done + '">Erledigt (' + done.length + ') ' + (ui.done ? 'ausblenden' : 'anzeigen') + '</button>' + (ui.done ? '<div class="card tks">' + done.slice(0, 100).map(taskRow).join('') + '</div>' : '') + '</section>';
@@ -114,6 +118,7 @@ function vMoney() {
     (wg ? '<div class="row" style="align-items:baseline"><span class="big">' + euro(M(sumMin(done))) + '</span><span class="grow muted">verdient</span></div><p>' + hrs(sumMin(done)) + ' Std. gearbeitet' + (l.length > done.length ? ', mit den geplanten Schichten werden es ' + euro(M(sumMin(l))) : '') + '. Stundenlohn: ' + euro(wg) + '.</p>' : '<p>Trag deinen Stundenlohn ein, dann rechnet der Planer aus deinen Arbeitsterminen aus, was du verdienst.</p>') +
     '<div class="row"><button class="btn primary grow" data-act="shift">Schichten eintragen</button><button class="btn" data-act="pay">' + (wg ? 'Lohn ändern' : 'Lohn eintragen') + '</button></div></div>';
   if (l.length) h += sec('Arbeit', l.length === 1 ? '1 Schicht' : l.length + ' Schichten', '<div class="card list">' + l.map(x => '<button class="lrow" style="' + cv('arbeit') + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic('arbeit') + '<span class="grow"><b>' + esc(x.ev.title) + '</b><small>' + relDay(x.day, today()) + ' · ' + x.ev.start + '–' + x.ev.end + (x.ev.brk ? ' · ' + x.ev.brk + ' Min. Pause' : '') + '</small></span><span class="r">' + (wg ? euro(M(x.min)) : hrs(x.min) + ' Std.') + '</span></button>').join('') + '</div>');
+  h += spendView(from, to, wg ? M(sumMin(done)) : null);
   const a = owed(D, 'in'), b = owed(D, 'out');
   return h + sec('Schulden', [a ? 'du bekommst ' + euro(a) : '', b ? 'du schuldest ' + euro(b) : ''].filter(Boolean).join(', '), '<div class="card tks">' + (open.concat(old.slice(-10).reverse()).map(drow).join('') || '<p class="empty" style="padding-block:8px">Keine offenen Beträge.</p>') + '</div><button class="btn" data-act="debt">Betrag eintragen</button>') + '<p class="muted small">Der Verdienst ist brutto und zählt alle Termine mit Uhrzeit im Bereich ' + esc(area('arbeit').name) + '.</p>';
 }
@@ -130,8 +135,8 @@ function vGrades() {
   const part = (t, v) => '<div class="grow"><small>' + t + '</small><b>' + (v == null ? '–' : num(v)) + '</b></div>';
   h += '<div class="card col"><div class="row" style="align-items:baseline"><span class="big">' + (G.avg == null ? '–' : num(G.avg)) + '</span><span class="grow muted">Gesamtschnitt' + (k ? ' aus ' + (k === 1 ? '1 Fach' : k + ' Fächern') : '') + '</span></div><div class="row parts">' + part('Klausuren', G.s) + part('Sonstige Noten', G.m) + '</div><button class="btn primary" data-act="grade">Note eintragen</button></div>' + gradeBars(S, G.avg);
   const cnt = s => [['s', 'Klausur', 'Klausuren'], ['m', 'sonstige', 'sonstige']].map(([x, a, b]) => { const n = s.l.filter(g => g.kind === x).length; return n ? n + ' ' + (n === 1 ? a : b) : ''; }).filter(Boolean).join(', ') || 'noch keine Note';
-  return h + (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + cnt(s) + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein. Mit Untis stehen deine Fächer schon hier.</p></div>') +
-    '<button class="btn" data-act="gset">Notensystem und Gewichtung</button>';
+  return h + (S.length ? '<div class="card list">' + S.map(s => '<button class="lrow" data-act="sub" data-n="' + esc(s.n) + '"><span class="grow"><b>' + esc(s.n) + '</b><small>' + cnt(s) + (s.goal != null ? ' · Ziel ' + num(s.goal) + (s.a != null && (gscale().up ? s.a >= s.goal : s.a <= s.goal) ? ' ✓' : '') : '') + '</small></span><b>' + (s.a == null ? '–' : num(s.a)) + '</b>' + ic('chev') + '</button>').join('') + '</div>' : '<div class="card"><p class="empty">Trag deine erste Note ein. Mit Untis stehen deine Fächer schon hier.</p></div>') +
+    gradeTools() + '<button class="btn" data-act="gset">Notensystem und Gewichtung</button>';
 }
 export function vStats() {
   if (ui.stat === 'grades') return vGrades(); if (ui.stat === 'money') return vMoney();
@@ -155,7 +160,7 @@ export function vProfile() {
     (a && X.up.at && !X.up.pub ? '<p class="muted small">Level und Streak fehlen noch: Öffne in Upcurve einmal den Bereich „Freunde“, dann erscheinen sie hier.</p>' : ''));
   const pr = X.pair, nb = bdays().length, nt = templates().length, wp = store.cfg('wx', null);
   h += sec('Planen', '', '<div class="card list">' + row('pair', 'freundin', 'Gemeinsamer Kalender', !paired() ? 'Einzelne Termine gegenseitig teilen' : pr && pr.st === 'ok' ? 'Verbunden mit ' + esc(pr.n || 'der anderen Person') : pr && (pr.st === 'rules' || pr.st === 'err') ? '<span class="od">Prüfen</span>' : 'Warte auf die andere Person') + row('bdays', 'gift', 'Geburtstage', nb ? nb + ' eingetragen' : 'Mit Erinnerung und Geschenkideen') + row('tpls', 'copy', 'Vorlagen', nt ? nt + ' gespeichert' : 'Für Termine, die oft vorkommen') + row('wx', 'sun', 'Wetter', wp ? esc(wp.n) : 'Ort festlegen') + '</div>');
-  h += sec('Einstellungen', '', '<div class="card list">' + row('areas', 'tag', 'Bereiche', 'Name, Farbe, Wochenziel') + (plan ? row('gymtimes', 'gym', 'Gym-Uhrzeiten', 'Wann du an welchem Tag trainierst') : '') + row('untis', 'schule', 'Untis', !X.un ? 'Stundenplan und Entfall automatisch holen' : X.un.err ? '<span class="od">' + esc(X.un.err) + '</span>' : 'Verbunden, Stand ' + relDay(ymd(X.un.at), today()) + ' ' + toTime(new Date(X.un.at).getHours() * 60 + new Date(X.un.at).getMinutes())) + (X.un && X.un.abs ? row('absent', 'tasks', 'Fehlzeiten', (n => (n ? n + ' noch offen' : 'Alles entschuldigt'))(X.un.abs.filter(a => !a.ok).length)) : '') + row('reminders', 'bell', 'Erinnerungen', canRemind() ? '' : 'Nur in der Android-App') + row('look', 'moon', 'Aussehen', '', store.cfg('look', 'dark') === 'light' ? 'Hell' : 'Dunkel') + '</div>');
+  h += sec('Einstellungen', '', '<div class="card list">' + row('areas', 'tag', 'Bereiche', 'Name, Farbe, Wochenziel') + (plan ? row('gymtimes', 'gym', 'Gym-Uhrzeiten', 'Wann du an welchem Tag trainierst') : '') + row('untis', 'schule', 'Untis', !X.un ? 'Stundenplan und Entfall automatisch holen' : X.un.err ? '<span class="od">' + esc(X.un.err) + '</span>' : 'Verbunden, Stand ' + relDay(ymd(X.un.at), today()) + ' ' + toTime(new Date(X.un.at).getHours() * 60 + new Date(X.un.at).getMinutes())) + (X.un && X.un.abs ? row('absent', 'tasks', 'Fehlzeiten', (n => (n ? n + ' noch offen' : 'Alles entschuldigt'))(X.un.abs.filter(a => !a.ok).length)) : '') + row('reminders', 'bell', 'Erinnerungen', canRemind() ? '' : 'Nur in der Android-App') + row('lock', 'lock', 'App-Sperre', 'Mit Fingerabdruck öffnen', rd('planer.lock', false) ? 'An' : 'Aus') + row('look', 'moon', 'Aussehen', '', store.cfg('look', 'dark') === 'light' ? 'Hell' : 'Dunkel') + '</div>');
   h += sec('Backup', '', '<div class="card col"><p class="muted small">Speichert alle Termine, Aufgaben und Einstellungen in einer Datei.</p><div class="row"><button class="btn grow" data-act="export">Exportieren</button><button class="btn grow" data-act="import">Importieren</button></div></div>');
   return h + '<p class="muted small" style="text-align:center">Planer ' + VERSION + '</p>';
 }

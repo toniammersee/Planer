@@ -2,19 +2,21 @@
 import { Store } from './store.js';
 import { emptyUp, gymItems } from './upcurve.js';
 import { untisItems, replaced } from './untis.js';
-import { cleanGrade, scale, share, average, half, shiftHalf, gradeLines } from './grades.js';
+import { cleanGrade, scale, share, average, half, shiftHalf, gradeLines, goalLine } from './grades.js';
 import { itemsOn, sortItems, nextOcc, areaMinutes } from './events.js';
 import { cleanPay, cleanDebt } from './money.js';
+import { cleanAbi, abiRows, abiSum } from './abi.js';
+import { cleanSpend, cleanAbo, deadline } from './spend.js';
 import { cleanBday, isBday, bdayText } from './people.js';
 import { AREAS, COLORS } from './areas.js';
-import { ymd, nowMin, addDays, isDay, diffDays } from './dates.js';
+import { ymd, nowMin, addDays, isDay, isTime, diffDays } from './dates.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);
 export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), un: rd('planer.untis', null), pair: rd('planer.pair', null), wx: rd('planer.wx', null), cloud: null, sync: { st: '', err: '', ask: '' } };
-export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), stat: 'time', hj: ymd(new Date()), mon: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
+export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), stat: 'time', tl: 'tasks', hj: ymd(new Date()), mon: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
 
 export const today = () => ymd(new Date());
 export const minNow = () => nowMin(new Date());
@@ -36,10 +38,14 @@ const recs = p => store.d.core.filter(c => !c.del && c.id.startsWith(p) && c.val
 export const grades = () => recs('gr:').map(c => cleanGrade(c.id, c.val)).filter(Boolean);
 export const gscale = () => scale(store.cfg('grades', null));
 export const wsOf = sub => share(store.cfg('gw:' + sub, (store.cfg('grades', null) || {}).ws));
+/* Zielschnitt je Fach; passt er nicht zur Skala, gilt er nicht */
+export const goalOf = sub => { const v = store.cfg('gz:' + sub, null), c = gscale(); return typeof v === 'number' && v >= c.min && v <= c.max ? v : null; };
+export function goalTalk() { const sc = gscale(), S = gradeSum(today()).S.filter(s => s.goal != null && s.a != null).map(s => goalLine(s, sc)); return S.find(x => !x.met) || S[0] || null; }
 /* Alle Fächer eines Halbjahrs mit Noten l und Schnitt a, dazu der Gesamtschnitt */
-export function gradeSum(day, extra = []) {
-  const H = half(day), l = grades().filter(g => g.day >= H.from && g.day <= H.to), mean = v => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
-  const S = [...new Set(l.map(g => g.sub).concat(extra))].sort((a, b) => a.localeCompare(b, 'de')).map(n => { const x = l.filter(g => g.sub === n), ws = wsOf(n); return { n, l: x, ws, a: average(x, ws) }; });
+/* plus = ausgedachte Noten aus dem Simulator */
+export function gradeSum(day, extra = [], plus = []) {
+  const H = half(day), l = grades().filter(g => g.day >= H.from && g.day <= H.to).concat(plus), mean = v => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+  const S = [...new Set(l.map(g => g.sub).concat(extra))].sort((a, b) => a.localeCompare(b, 'de')).map(n => { const x = l.filter(g => g.sub === n), ws = wsOf(n); return { n, l: x, ws, a: average(x, ws), goal: goalOf(n) }; });
   const of = k => mean(S.map(s => average(s.l.filter(g => g.kind === k))).filter(a => a != null));
   return { H, S, avg: mean(S.map(s => s.a).filter(a => a != null)), s: of('s'), m: of('m') };
 }
@@ -50,7 +56,18 @@ export const noteText = id => { const v = store.cfg(id, ''); return typeof v ===
 export const notesOf = title => recs('ln:').map(c => ({ id: c.id, day: c.id.slice(3, 13), t: noteText(c.id) })).filter(n => n.t && isDay(n.day) && n.id === noteId(n.day, n.id.split(':')[2], title)).sort((a, b) => (a.day < b.day ? 1 : -1));
 export const goals = day => { const v = store.cfg('dz:' + day, []); return (Array.isArray(v) ? v : []).filter(g => g && g.t).slice(0, 3).map(g => ({ t: String(g.t).slice(0, 80), d: !!g.d })); };
 const of = (p, f) => recs(p).map(c => f(c.id, c.val)).filter(Boolean);
+export function morCfg() { const c = store.cfg('mor', null) || {}; return { on: c.on !== false, wd: isTime(c.wd) ? c.wd : '06:45', we: isTime(c.we) ? c.we : '09:00' }; }
 export const bdays = () => of('bd:', cleanBday);
+export const shop = () => of('ek:', (id, v) => (typeof v.t === 'string' && v.t.trim() ? { id, t: v.t.slice(0, 120), d: !!v.d, at: +v.at || 0 } : null)).sort((a, b) => a.d - b.d || a.at - b.at || (a.id < b.id ? -1 : 1));
+export const spends = () => of('ag:', cleanSpend);
+export const abos = () => of('abo:', cleanAbo).sort((a, b) => a.n.localeCompare(b.n, 'de'));
+export const aboSoon = (n = 14) => abos().map(a => ({ a, d: deadline(a, today()) })).filter(x => x.d && x.d.left <= n).sort((x, y) => x.d.left - y.d.left);
+export function abi() {
+  const c = cleanAbi(store.cfg('abi', null)); if (!c.q) c.q = half(today()).id.slice(0, 4) + '-08-01';
+  const days = [c.q]; while (days.length < 4) days.push(shiftHalf(days[days.length - 1], 1)); const p15 = gscale().max === 15 && gscale().up, sums = days.map(d => (p15 ? gradeSum(d).S : []));
+  const rows = abiRows(c, (n, i) => { const s = sums[i].find(x => x.n === n); return s && s.a != null ? Math.floor(s.a + .5 + 1e-9) : null; }, [...new Set(sums.flat().filter(s => s.a != null).map(s => s.n))]);
+  return { c, rows, days, p15, sum: abiSum(c, rows) };
+}
 export const debts = () => of('sc:', cleanDebt);
 export const pay = () => cleanPay(store.cfg('pay', null));
 export const templates = () => of('vl:', (id, v) => (typeof v.title === 'string' && v.title.trim() ? { ...v, id } : null)).sort((a, b) => a.title.localeCompare(b.title, 'de'));
@@ -72,7 +89,7 @@ const P = {
   freunde: '<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500a6 6 0 0 1 12 0M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.300a6 6 0 0 1 3.500 5.200"/>', freundin: '<path d="M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z"/>',
   arbeit: '<rect x="3.500" y="7.500" width="17" height="12" rx="2.500"/><path d="M9 7.500V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.500M3.500 12.500h17"/>', volley: '<circle cx="12" cy="12" r="8.500"/><path d="M12 12c0-4 2-7 5-8M12 12c-3.500 2-7 2-8.300 0M12 12c3.500 2 5.500 5 4.500 7.500M8 4.500c-1.500 2.500-1 5.500 4 7.500"/>',
   familie: '<path d="M4 11l8-7 8 7v9H4zM12 17.500s-3-1.800-3-3.700a1.600 1.600 0 0 1 3-.8 1.600 1.600 0 0 1 3 .8c0 1.900-3 3.700-3 3.700z"/>', sonst: '<circle cx="6" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18" cy="12" r="1.300"/>',
-  chev: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  lock: '<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500M12 14v2.500"/>', chev: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>', cloud: '<path d="M7 18.500a4 4 0 0 1-.5-8A6 6 0 0 1 18 11.500a3.500 3.500 0 0 1-.5 7z"/>', save: '<path d="M12 4v10M8 10.500l4 4 4-4M5 19.500h14"/>', moon: '<path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>', gift: '<rect x="4" y="10" width="16" height="10" rx="1.500"/><path d="M3 7h18v3H3zM12 7v13M12 7c-5 0-5-4-2.500-4S12 7 12 7s0-4 2.500-4 2.500 4-2.500 4"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', tag: '<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.500" cy="8.500" r="1"/>'
 };
 export const ic = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || P.sonst) + '</svg>';
