@@ -17,7 +17,7 @@ export function rowsOf(lines) {
 }
 const PRICE = /(?:^|\s)([-−–]?\s?\d{1,4}[.,]\s?\d{2}\s?[-−–]?)\s*(?:€|EUR)?\s*(?:[A-E*]|[AB]W|[12])?\s*\*?$/i;
 const SUM = /^(?:zu\s?zahlen|summe|gesamt(?:summe|betrag|preis)?|total|endbetrag|rechnungsbetrag|zahlbetrag|end\s?summe)\b/i, SUB = /zwischen\s?summe|subtotal|summe\s+(?:mwst|netto|steuer|rabatt)|gesamt\s+(?:netto|mwst|rabatt)/i, PAID = /^(?:betrag|bar\b|gegeben|girocard|ec[- ]|karte|kartenzahlung|visa|master|debit|paypal)/i;
-const SKIP = /mwst|\bust\b|steuer|\bnetto\s*(?:\d|betrag)|brutto|r[üu]ckgeld|gegeben|girocard|kreditkarte|kartenzahlung|visa|mastercard|terminal|beleg|bon-?nr|payback|punkte|\bbar\b|\d+\s?%/i, QTY = /^\d+(?:[.,]\d+)?\s*(?:stk|st|x|kg|g|l)?\.?\s*(?:x|×|\*|à|a)\s*\d|^\d+[.,]\d+\s*kg|€\s?\/\s?kg|eur\/kg/i;
+const SKIP = /mwst|\bust\b|steuer|\bnetto\s*(?:\d|betrag)|brutto|r[üu]ckgeld|gegeben|girocard|kreditkarte|kartenzahlung|visa|mastercard|terminal|beleg|bon-?nr|payback|punkte|\bbar\b|^[A-E]\s?[=:]?\s*\d+(?:[.,]\d+)?\s?%/i, QTY = /^\d+(?:[.,]\d+)?\s*(?:stk|st|x|kg|g|l)?\.?\s*(?:x|×|\*|à|a)\s*\d|^\d+[.,]\d+\s*kg|€\s?\/\s?kg|eur\/kg/i;
 const NAMES = /\b(rewe|edeka|lidl|aldi(?: s[üu]d| nord)?|penny|netto(?: marken-?discount)?|kaufland|norma|dm|dm-drogerie markt|rossmann|m[üu]ller|mcdonald'?s|burger king|kfc|subway|starbucks|ikea|h ?& ?m|c ?& ?a|zara|decathlon|media ?markt|saturn|action|tedi|kik|woolworth|primark|snipes|deichmann|aral|shell|esso|jet|obi|bauhaus|hornbach|toom|tk ?maxx|globus|real|tegut|alnatura|denns)\b/i;
 /* null = kein Kassenzettel zu erkennen */
 export function parseReceipt(lines, today) {
@@ -26,7 +26,7 @@ export function parseReceipt(lines, today) {
   if (end >= 0) g = (P[end] || P[end + 1]).v; else { end = R.findIndex((r, n) => P[n] && PAID.test(r.t)); if (end >= 0) g = P[end].v; }
   const i = [];
   R.slice(0, end < 0 ? R.length : end).forEach((r, n) => {
-    const p = P[n]; if (!p || !p.v || SUB.test(r.t) || QTY.test(r.t)) return; let t = p.rest.replace(/\s+\d{1,4}[.,]\d{2}\s*(?:€|EUR)?\s*(?:[x×*]\s*\d+)?$/i, '').replace(/^\d{4,}\s+/, '').trim();
+    const p = P[n]; if (!p || !p.v || SUB.test(r.t) || QTY.test(r.t)) return; let t = p.rest.replace(/\s+\d{1,4}[.,]\d{2}\s*(?:€|EUR)?\s*[x×*]\s*\d+$/i, '').replace(/^\d{4,}\s+/, '').trim();
     /* Steht der Preis allein, gehört er zum Text in der Zeile davor */
     if (!/\p{L}{2}/u.test(t) && n && !P[n - 1] && /\p{L}{2}/u.test(R[n - 1].t) && !SKIP.test(R[n - 1].t) && !NAMES.test(R[n - 1].t)) t = R[n - 1].t;
     if (/\p{L}{2}/u.test(t) && !SKIP.test(t)) i.push([t, p.v]);

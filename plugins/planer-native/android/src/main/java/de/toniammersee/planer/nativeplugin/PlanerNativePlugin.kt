@@ -1,16 +1,24 @@
 package de.toniammersee.planer.nativeplugin
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.location.Geocoder
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Base64
 import android.view.WindowManager
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -20,12 +28,18 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.getcapacitor.JSArray
+import com.getcapacitor.PermissionState
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.mlkit.common.MlKitException
@@ -33,6 +47,9 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.CoroutineScope
@@ -40,13 +57,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.Locale
 
-/** Google-Anmeldung, QR-Scanner, Sprache, Texterkennung, Teilen und verschlüsselte Ablage kurzer Texte. */
-@CapacitorPlugin(name = "PlanerNative")
+/** Google-Anmeldung, QR-Scanner, Belegscanner, Orte, Sprache, Texterkennung, Teilen und verschlüsselte Ablage kurzer Texte. */
+@CapacitorPlugin(name = "PlanerNative", permissions = [
+    Permission(alias = "loc", strings = [Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION]),
+    Permission(alias = "bg", strings = [Manifest.permission.ACCESS_BACKGROUND_LOCATION])
+])
 class PlanerNativePlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    override fun load() { take(activity?.intent) }
+    private var scanner: ActivityResultLauncher<IntentSenderRequest>? = null
+    private var scanCall: PluginCall? = null
+
+    override fun load() {
+        scanner = bridge.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { scanned(it) }
+        take(activity?.intent)
+    }
 
     override fun handleOnNewIntent(intent: Intent?) {
         super.handleOnNewIntent(intent)
@@ -122,11 +151,102 @@ class PlanerNativePlugin : Plugin() {
         read(InputImage.fromBitmap(bmp, 0), { call.resolve(JSObject().put("lines", it)) }, { call.reject("Texterkennung nicht verfügbar", it) })
     }
 
+    /** Kassenzettel oder Aushang mit dem Google-Dokumentenscanner aufnehmen. Braucht keine Kamera-Berechtigung. */
+    @PluginMethod
+    fun scanDoc(call: PluginCall) {
+        val act = activity ?: run { call.reject("Keine Activity", "ERR"); return }
+        val opt = GmsDocumentScannerOptions.Builder().setGalleryImportAllowed(true).setPageLimit(3).setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG).setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL).build()
+        GmsDocumentScanning.getClient(opt).getStartScanIntent(act)
+            .addOnSuccessListener { s ->
+                scanCall?.reject("Abgebrochen", "CANCEL"); scanCall = call
+                try { scanner?.launch(IntentSenderRequest.Builder(s).build()) ?: throw IllegalStateException() } catch (e: Exception) { scanCall = null; call.reject("Scanner nicht verfügbar", "NONE") }
+            }
+            .addOnFailureListener { call.reject(it.message ?: "Scanner nicht verfügbar", "NONE") }
+    }
+
+    private fun scanned(r: ActivityResult) {
+        val call = scanCall ?: return; scanCall = null
+        val uris = if (r.resultCode == Activity.RESULT_OK) GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pages?.map { it.imageUri } ?: emptyList() else emptyList()
+        if (uris.isEmpty()) { call.reject("Abgebrochen", "CANCEL"); return }
+        val out = JSArray()
+        fun next(i: Int) {
+            if (i == uris.size) { call.resolve(JSObject().put("pages", out)); return }
+            scope.launch {
+                val img = withContext(Dispatchers.IO) { try { InputImage.fromFilePath(context, uris[i]) } catch (e: Exception) { null } }
+                val small = withContext(Dispatchers.IO) { try { shrink(uris[i]) } catch (e: Exception) { "" } }
+                if (img == null) { call.reject("Bild nicht lesbar", "IMG"); return@launch }
+                read(img, { out.put(JSObject().put("lines", it).put("data", small)); next(i + 1) }, { call.reject("Texterkennung nicht verfügbar", it) })
+            }
+        }
+        next(0)
+    }
+
+    /** Kleine Kopie zum Aufheben, längste Seite höchstens 1600 Punkte */
+    private fun shrink(uri: Uri): String {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        val long = maxOf(o.outWidth, o.outHeight); var n = 1; while (long / (n * 2) >= 1600) n *= 2
+        val b = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = n }) } ?: return ""
+        val f = 1600f / maxOf(b.width, b.height)
+        val s = if (f < 1f) Bitmap.createScaledBitmap(b, maxOf(1, (b.width * f).toInt()), maxOf(1, (b.height * f).toInt()), true) else b
+        return ByteArrayOutputStream().use { s.compress(Bitmap.CompressFormat.JPEG, 70, it); Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
+    }
+
+    /** Orte mit offenen Aufgaben überwachen lassen */
+    @PluginMethod
+    fun placesSet(call: PluginCall) {
+        try { Places.set(context.applicationContext, call.getString("config") ?: "", call.getBoolean("force") ?: false) { call.resolve(JSObject().put("st", it)) } } catch (e: Exception) { call.reject(e.message ?: "Fehler", "ERR") }
+    }
+
+    private fun placeState() = JSObject().put("loc", getPermissionState("loc") == PermissionState.GRANTED).put("bg", Places.allowed(context))
+
+    @PluginMethod
+    fun placesState(call: PluginCall) { call.resolve(placeState()) }
+
+    /** Erst den Standort erlauben lassen, danach „Immer“. Android will das getrennt gefragt haben. */
+    @PluginMethod
+    fun placesAsk(call: PluginCall) { if (getPermissionState("loc") == PermissionState.GRANTED) locDone(call) else requestPermissionForAlias("loc", call, "locDone") }
+
+    @PermissionCallback
+    private fun locDone(call: PluginCall) {
+        if (call.getBoolean("always") == true && getPermissionState("loc") == PermissionState.GRANTED && !Places.allowed(context)) requestPermissionForAlias("bg", call, "bgDone") else call.resolve(placeState())
+    }
+
+    @PermissionCallback
+    private fun bgDone(call: PluginCall) { call.resolve(placeState()) }
+
+    /** Einstellungen dieser App öffnen, falls Android nicht mehr fragt */
+    @PluginMethod
+    fun appSettings(call: PluginCall) {
+        try { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))); call.resolve() } catch (e: Exception) { call.reject("Fehler", "ERR") }
+    }
+
+    @SuppressLint("MissingPermission")
+    @PluginMethod
+    fun here(call: PluginCall) {
+        if (getPermissionState("loc") != PermissionState.GRANTED) { call.reject("Keine Erlaubnis", "PERM"); return }
+        LocationServices.getFusedLocationProviderClient(context).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+            .addOnSuccessListener { l -> if (l == null) call.reject("Kein Standort", "OFF") else call.resolve(JSObject().put("lat", l.latitude).put("lon", l.longitude).put("acc", l.accuracy.toDouble())) }
+            .addOnFailureListener { call.reject("Kein Standort", "OFF") }
+    }
+
+    /** Adresse über den Dienst des Handys (Google) finden */
+    @PluginMethod
+    fun geocode(call: PluginCall) {
+        val q = call.getString("q")?.take(200) ?: ""
+        scope.launch {
+            val l = withContext(Dispatchers.IO) { try { @Suppress("DEPRECATION") Geocoder(context, Locale.GERMANY).getFromLocationName(q, 5) ?: emptyList() } catch (e: Exception) { null } }
+            if (l == null) { call.reject("Suche nicht möglich", "ERR"); return@launch }
+            val out = JSArray(); l.forEach { a -> out.put(JSObject().put("t", a.getAddressLine(0) ?: a.featureName ?: q).put("lat", a.latitude).put("lon", a.longitude)) }
+            call.resolve(JSObject().put("l", out))
+        }
+    }
+
     private fun read(img: InputImage, ok: (JSArray) -> Unit, no: (String) -> Unit) {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
             .addOnSuccessListener { r ->
                 val out = JSArray()
-                r.textBlocks.flatMap { it.lines }.forEach { l -> l.boundingBox?.let { b -> out.put(JSObject().put("t", l.text).put("x", b.left).put("y", b.top).put("w", b.width()).put("h", b.height())) } }
+                r.textBlocks.flatMap { it.lines }.forEach { l -> l.boundingBox?.let { b -> out.put(JSObject().put("t", l.text).put("x", b.left).put("y", b.top).put("w", b.width()).put("h", b.height()).put("a", l.angle.toDouble())) } }
                 ok(out)
             }
             /* Beim ersten Mal lädt Google die Texterkennung noch nach */
