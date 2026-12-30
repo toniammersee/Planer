@@ -38,3 +38,11 @@ Vom Nutzer aus 50 Ideen gewählt und als Plan freigegeben. Die untere Leiste ble
 - Auszahlung `lo:<JJJJ-MM>` {amt, end}; der Übertrag wird immer neu gerechnet, nie gespeichert.
 - Andere Einnahmen `ei:<id>`, Wochenbudget `bud`, Abendfrage `abf` (20 Uhr, Antwort direkt in der Benachrichtigung, entfällt, wenn heute schon etwas eingetragen ist).
 - Fächer: Untis-Wochen in den Ferien sind fast leer. Einmal pro Woche werden deshalb die letzten zwölf Wochen nach Fächern durchgesehen; eigene und ausgeblendete liegen in `fach`.
+
+## 1.8: Scannen, Notizen, Orte, doppelte Fächer
+- Kassenzettel hängt als `kz` {s, d, i, g, p} an `ag:<id>` oder `sc:<id>`. Fotos liegen nur in IndexedDB (`planer`/`pics`), weil der Abgleich für Bilder zu klein ist; verwaiste werden beim Start gelöscht.
+- Passt eine vorhandene Ausgabe (gleicher Betrag, bis vier Tage Abstand), kommt der Zettel dort dazu, statt doppelt zu zählen.
+- Klausurplan: Liste und Tabelle der Stufe werden erkannt. Eigene Fächer sind vorgewählt, vorhandene Klausuren abgewählt.
+- Doppelte Fächer `gd:<Fach>`; ohne eigene Wahl zählen die Leistungskurse aus dem Abi-Rechner doppelt.
+- Notizen `no:<id>` {t, at}. Beim Umwandeln verschwindet die Notiz erst, wenn Aufgabe oder Termin gespeichert ist.
+- Orte `ort:<id>` {n, r, pts, shop}, in Aufgaben `ort`. Geofencing mit Verweildauer, damit es beim Vorbeifahren still bleibt; nach einem Neustart des Handys wird neu angemeldet.

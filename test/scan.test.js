@@ -23,3 +23,9 @@ test('Klausurplan als Tabelle der Stufe', () => {
   assert.deepEqual(r.map(x => [x.day.slice(5), x.sub, x.own]), [['03-16', 'Deutsch', false], ['03-17', 'Mathe', false], ['03-17', 'Biologie', true], ['03-18', 'Englisch', true], ['03-18', 'Französisch', false], ['03-24', 'Geschichte', true]]);
   assert.deepEqual(parseExams([l('Mathe', 0, 0)], [], T), []); assert.deepEqual(examDays('am 08.01. und 31.02.', T).map(x => x.d), ['2027-01-08']);
 });
+test('Belege, Orte und Notizen überstehen das Säubern', async () => {
+  const { cleanSpend } = await import('../www/js/spend.js'), { cleanDebt } = await import('../www/js/money.js'), { cleanTask } = await import('../www/js/events.js');
+  const kz = { s: 'Kiosk', d: T, i: [['Eis', 1.2]], g: 1.2, p: 'p1' };
+  assert.deepEqual(cleanSpend('ag:1', { t: 'Eis', amt: 1.2, day: T, kz }).kz, kz); assert.deepEqual(cleanDebt('sc:1', { who: 'A', amt: 1.2, dir: 'in', kz }).kz, kz); assert.equal('kz' in cleanSpend('ag:1', { t: 'Eis', amt: 1.2, day: T, kz: 'x' }), false);
+  const t = o => cleanTask({ id: 't', title: 'x', ort: o }, ['sonst']); assert.equal(t('ort:abc').ort, 'ort:abc'); assert.equal('ort' in t('<b>'), false);
+});

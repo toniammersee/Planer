@@ -5,7 +5,11 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Heute**: Tagesablauf mit freien Lücken, fällige Aufgaben, Prüfungen mit Countdown, Hamster
 - **Kalender**: Woche und Monat, nach Bereichen filterbar, Überschneidungen markiert
 - **Aufgaben**: nach Fälligkeit sortiert, mit Unteraufgaben; nach links wischen verschiebt auf morgen
-- **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, getrennt nach Klausuren und sonstigen Noten, mit Säulen je Fach, Gesamtschnitt, Ziel je Fach, „Was brauche ich noch?“, Noten ausprobieren, Abi-Rechner und Tipps vom Hamster
+- **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, getrennt nach Klausuren und sonstigen Noten, mit Säulen je Fach, Gesamtschnitt, Ziel je Fach, „Was brauche ich noch?“, Noten ausprobieren, Abi-Rechner, doppelt zählende Fächer und Tipps vom Hamster
+- **Klausurplan einlesen**: Foto vom Plan machen, prüfen, im Kalender haben (nur Android-App)
+- **Kassenzettel** scannen und als digitalen Beleg bei Ausgaben oder Schulden aufheben
+- **Schnellnotizen**, aus denen später eine Aufgabe oder ein Termin wird
+- **Aufgaben am Ort**: „Erinnere mich, wenn ich beim Supermarkt bin“ (nur Android-App)
 - **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
 - **Geld**: Schichten, Verdienst mit Stundenlohn je Monat, Ausgaben, andere Einnahmen, Wochenbudget, Abos mit Kündigungsfrist, Jahresübersicht und Schulden
@@ -62,6 +66,14 @@ Geld → Einlesen, zwei Wege, beide ohne Bankzugang:
 Vor dem Speichern zeigt der Planer alle Buchungen zum Prüfen. Benachrichtigungen liest er nicht: 1.6.0 mit diesem Recht ließ sich nicht installieren.
 
 **Übertrag beim Lohn:** Fehlt bei einer Auszahlung etwas, wandert der Rest in den nächsten Monat (`wageBook` in `www/js/money.js`). Ein Monat ohne Eintrag gilt als bezahlt.
+
+## Kassenzettel und Klausurplan
+
+Aufgenommen wird mit dem Dokumentenscanner von Google, der keine Kamera-Berechtigung braucht. ML Kit erkennt den Text auf dem Gerät, `www/js/receipt.js` und `www/js/examplan.js` machen daraus Laden, Artikel und Summe beziehungsweise Fach, Tag und Uhrzeit. Vor dem Speichern wird immer geprüft. Laden, Datum, Artikel und Summe kommen mit in den Abgleich. **Das Foto bleibt auf dem Gerät** und steckt nicht im Backup. Im Browser geht der Kassenzettel nur mit Foto und Eintippen.
+
+## Aufgaben am Ort
+
+Unter Profil → Orte legt man Adressen an und erlaubt den Standort „Immer“. Android überwacht die Orte selbst (Geofencing) und weckt den Planer nach etwa einer Minute vor Ort, frühestens alle zwei Stunden je Ort. Der Planer verfolgt keinen Standort. Die angelegten Adressen liegen wie alle Einträge im eigenen Konto. Überwacht werden nur Orte, an denen gerade etwas offen ist. Code: `Places.kt`, `PlaceCheck.kt`, `www/js/places.js`.
 
 ## Entwickeln
 

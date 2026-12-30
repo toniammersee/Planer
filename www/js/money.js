@@ -1,5 +1,6 @@
 /* Verdienst und Schulden rechnen, ohne Oberfläche */
 import { occurs } from './events.js';
+import { cleanReceipt } from './receipt.js';
 import { addDays, addMonth, toMin, isTime, isDay } from './dates.js';
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 export const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -26,7 +27,8 @@ export function shifts(events, from, to, today, now) {
 export const sum = l => l.reduce((a, x) => a + x.min, 0);
 export function cleanDebt(id, x) {
   if (!x || typeof x !== 'object' || !str(x.who, 60) || !(+x.amt > 0)) return null;
-  return { id, who: str(x.who, 60), amt: Math.round(+x.amt * 100) / 100, dir: x.dir === 'out' ? 'out' : 'in', note: str(x.note, 200), day: isDay(x.day) ? x.day : '', paid: !!x.paid };
+  const kz = cleanReceipt(x.kz);
+  return { id, who: str(x.who, 60), amt: Math.round(+x.amt * 100) / 100, dir: x.dir === 'out' ? 'out' : 'in', note: str(x.note, 200), day: isDay(x.day) ? x.day : '', paid: !!x.paid, ...(kz ? { kz } : {}) };
 }
 /* Offene Beträge: in = bekomme ich, out = schulde ich */
 export const owed = (l, dir) => l.filter(d => !d.paid && d.dir === dir).reduce((a, d) => a + Math.round(d.amt * 100), 0) / 100;

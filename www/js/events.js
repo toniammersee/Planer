@@ -142,5 +142,5 @@ export function cleanTask(x, areas) {
   if (!x || typeof x !== 'object' || !x.id) return null;
   if (x.del) return { id: str(x.id, 80), ts: +x.ts || 0, del: true };
   if (!str(x.title, 200).trim()) return null;
-  return { id: str(x.id, 80), ts: +x.ts || 0, title: str(x.title, 200), area: areas.includes(x.area) ? x.area : 'sonst', due: isDay(x.due) ? x.due : '', prio: x.prio ? 1 : 0, note: str(x.note, 4000), done: !!x.done, doneAt: +x.doneAt || 0, ...((l => (l.length ? { subs: l } : {}))(cleanSubs(x.subs))) };
+  return { id: str(x.id, 80), ts: +x.ts || 0, title: str(x.title, 200), area: areas.includes(x.area) ? x.area : 'sonst', due: isDay(x.due) ? x.due : '', prio: x.prio ? 1 : 0, note: str(x.note, 4000), done: !!x.done, doneAt: +x.doneAt || 0, ...((l => (l.length ? { subs: l } : {}))(cleanSubs(x.subs))), ...(/^ort:[\w-]{1,60}$/.test(x.ort) ? { ort: x.ort } : {}) };
 }

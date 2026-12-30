@@ -1,11 +1,13 @@
 /* Ausgaben und Abos rechnen, ohne Oberfläche */
+import { cleanReceipt } from './receipt.js';
 import { addDays, isDay, parseDay, ymd, diffDays } from './dates.js';
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n), cent = v => Math.round(+v * 100) / 100;
 export const CATS = [['essen', 'Essen'], ['frei', 'Freizeit'], ['kleid', 'Kleidung'], ['fahrt', 'Unterwegs'], ['abo', 'Abos'], ['sonst', 'Sonstiges']];
 export const catName = id => (CATS.find(c => c[0] === id) || CATS[5])[1];
 export function cleanSpend(id, x) {
   if (!x || typeof x !== 'object' || !(+x.amt > 0) || !isDay(x.day)) return null;
-  return { id, t: str(x.t, 80) || 'Ausgabe', amt: Math.min(1e6, cent(x.amt)), cat: CATS.some(c => c[0] === x.cat) ? x.cat : 'sonst', day: x.day, auto: !!x.auto };
+  const kz = cleanReceipt(x.kz);
+  return { id, t: str(x.t, 80) || 'Ausgabe', amt: Math.min(1e6, cent(x.amt)), cat: CATS.some(c => c[0] === x.cat) ? x.cat : 'sonst', day: x.day, auto: !!x.auto, ...(kz ? { kz } : {}) };
 }
 const KW = [['abo', /spotify|netflix|disney|prime video|youtube|icloud|google one|apple\.com|dazn|audible/i], ['essen', /rewe|edeka|lidl|aldi|penny|netto|kaufland|norma|mcdonald|burger|kfc|subway|d[öo]ner|pizza|b[äa]cker|caf[eé]|restaurant|imbiss|kiosk|lieferando|starbucks|mensa|supermarkt/i], ['fahrt', /\bdb\b|bahn|vrr|vrs|\brmv\b|\bmvv\b|\bbvg\b|\bhvv\b|bus|taxi|uber|bolt|shell|aral|esso|\bjet\b|tank|flix|parken/i], ['kleid', /h&m|\bh ?& ?m\b|zara|c&a|zalando|about you|snipes|nike|adidas|foot locker|primark|new yorker|deichmann|jd sports/i], ['frei', /kino|cinema|steam|playstation|nintendo|xbox|eventim|ticket|bowling|schwimmbad|fitness|decathlon|bar\b|club/i]];
 /* Kategorie raten: erst was du beim selben Händler zuletzt gewählt hast, dann Stichwörter */
