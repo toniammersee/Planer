@@ -8,7 +8,7 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Noten**: Punkte 0–15, Noten 1–6 oder eigene Skala, getrennt nach Klausuren und sonstigen Noten, mit Säulen je Fach, Gesamtschnitt, Ziel je Fach, „Was brauche ich noch?“, Noten ausprobieren, Abi-Rechner und Tipps vom Hamster
 - **Tagesziele** und Ferien-Countdown auf „Heute“
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
-- **Geld**: Schichten, Verdienst mit Stundenlohn je Monat, Ausgaben (auf Wunsch automatisch aus den Zahlungsnachrichten der Bank-App), Abos mit Kündigungsfrist und Schulden
+- **Geld**: Schichten, Verdienst mit Stundenlohn je Monat, Ausgaben, Abos mit Kündigungsfrist und Schulden
 - **Einkaufsliste**, auf Wunsch gemeinsam mit der verbundenen Person
 - **App-Sperre** und **Guten-Morgen-Nachricht** vom Hamster (nur Android-App)
 - **Geburtstage**, **Vorlagen**, **Suche** und **Wetter** für einen selbst gewählten Ort
@@ -54,7 +54,7 @@ Verbunden wird mit dem QR-Code für Untis Mobile (WebUntis im Browser → Profil
 
 ## Ausgaben automatisch erfassen
 
-Nur in der Android-App: Geld → Automatisch. `PayListener.kt` liest Benachrichtigungen ausschließlich der ausgewählten Apps und behält davon nur Betrag, Händler und Zeit, verschlüsselt auf dem Gerät. `PayCheck.kt` erkennt die Zahlung und überspringt Geldeingänge, Freigaben, Codes und Werbung. Der Planer übernimmt sie als Ausgabe; mit Konto liegt sie wie alle Einträge in `c_planer_core`. Bankzugang oder Passwort sind nicht im Spiel. Weil die App nicht aus dem Play Store kommt, verlangt Android ab Version 13 vorher „App-Info → ⋮ → Eingeschränkte Einstellungen zulassen“.
+**Zurzeit ausgeschaltet.** Play Protect blockiert vermutlich die Installation von APKs, die Benachrichtigungen lesen wollen; deshalb steht `PayListener` seit 1.6.1 nicht im Manifest, und der Knopf fehlt. Angemeldet funktioniert es so: Geld → Automatisch. `PayListener.kt` liest Benachrichtigungen ausschließlich der ausgewählten Apps und behält davon nur Betrag, Händler und Zeit, verschlüsselt auf dem Gerät. `PayCheck.kt` erkennt die Zahlung und überspringt Geldeingänge, Freigaben, Codes und Werbung. Der Planer übernimmt sie als Ausgabe; mit Konto liegt sie wie alle Einträge in `c_planer_core`. Bankzugang oder Passwort sind nicht im Spiel. Weil die App nicht aus dem Play Store kommt, verlangt Android ab Version 13 vorher „App-Info → ⋮ → Eingeschränkte Einstellungen zulassen“.
 
 ## Entwickeln
 

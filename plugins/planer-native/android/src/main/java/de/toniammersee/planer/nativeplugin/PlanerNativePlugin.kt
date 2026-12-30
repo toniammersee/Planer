@@ -134,7 +134,8 @@ class PlanerNativePlugin : Plugin() {
     fun payTake(call: PluginCall) {
         val out = JSArray(); val l = synchronized(PayListener.LOCK) { PayListener.read(context.applicationContext) }
         for (i in 0 until l.length()) l.getJSONObject(i).let { if (!it.optBoolean("got")) out.put(JSObject().put("id", it.getString("id")).put("cents", it.getLong("c")).put("who", it.getString("who")).put("at", it.getLong("at"))) }
-        call.resolve(JSObject().put("list", out))
+        val avail = try { context.packageManager.getServiceInfo(ComponentName(context, PayListener::class.java), 0); true } catch (e: Exception) { false }
+        call.resolve(JSObject().put("list", out).put("avail", avail))
     }
 
     @PluginMethod

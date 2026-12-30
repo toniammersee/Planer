@@ -1,24 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Damit man die Bank-App aus einer Liste wählen kann -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
     <application>
         <!-- Lädt den QR-Scanner von Google schon bei der Installation -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
-        <service
-            android:name=".PayListener"
-            android:exported="true"
-            android:label="Planer: Ausgaben erfassen"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
+        <!-- PayListener ist absichtlich nicht angemeldet: Play Protect blockiert die Installation von APKs mit Zugriff auf Benachrichtigungen. Siehe README. -->
     </application>
 </manifest>
