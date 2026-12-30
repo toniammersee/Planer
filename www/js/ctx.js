@@ -1,15 +1,16 @@
 /* Gemeinsamer Zustand der Oberfläche und daraus abgeleitete Daten */
 import { Store } from './store.js';
 import { emptyUp, gymItems } from './upcurve.js';
+import { untisItems, replaced } from './untis.js';
 import { itemsOn, sortItems, nextOcc, areaMinutes } from './events.js';
 import { AREAS, COLORS } from './areas.js';
 import { ymd, nowMin, addDays, isDay } from './dates.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 export const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 export const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 export const store = new Store(localStorage);
-export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), cloud: null, sync: { st: '', err: '', ask: '' } };
+export const X = { up: Object.assign(emptyUp(), rd('planer.up', {})), un: rd('planer.untis', null), cloud: null, sync: { st: '', err: '', ask: '' } };
 export const ui = { tab: 'today', day: ymd(new Date()), cal: 'week', off: new Set(), bil: ymd(new Date()), sheet: null, ham: 0, cheer: 0, done: false };
 
 export const today = () => ymd(new Date());
@@ -24,7 +25,7 @@ export const areas = () => AREAS.map(a => area(a[0]));
 export const gymTimes = () => store.cfg('gymTimes', {});
 const moves = () => store.d.core.filter(c => !c.del && c.id.startsWith('gx:') && c.val && isDay(c.val.to)).map(c => ({ from: c.id.slice(3), ...c.val }));
 export function dayItems(day) {
-  return sortItems(itemsOn(store.events, day).concat(gymItems(X.up, day, today(), gymTimes(), d => store.cfg('gx:' + d, null), moves())));
+  return sortItems(itemsOn(store.events.filter(e => !replaced(X.un, e, day)), day).concat(untisItems(X.un, day), gymItems(X.up, day, today(), gymTimes(), d => store.cfg('gx:' + d, null), moves())));
 }
 export const shown = l => l.filter(i => !ui.off.has(i.area));
 export function weekMinutes(start) {

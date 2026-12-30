@@ -45,7 +45,7 @@ export const sortItems = a => a.sort((x, y) => (y.allDay - x.allDay) || x.s - y.
 
 function union(items) {
   const m = [];
-  items.filter(i => !i.allDay).sort((a, b) => a.s - b.s).forEach(i => {
+  items.filter(i => !i.allDay && !i.off).sort((a, b) => a.s - b.s).forEach(i => {
     const l = m[m.length - 1];
     if (l && i.s <= l[1]) l[1] = Math.max(l[1], i.e); else m.push([i.s, i.e]);
   });
@@ -61,9 +61,9 @@ export function gaps(items, from = 420, to = 1320, min = 60) {
   if (to - c >= min) out.push({ s: c, e: to });
   return out;
 }
-/* Einträge, die sich überschneiden */
+/* Einträge, die sich überschneiden. off = fällt aus und belegt keine Zeit */
 export function clashes(items) {
-  const t = items.filter(i => !i.allDay), out = new Set();
+  const t = items.filter(i => !i.allDay && !i.off), out = new Set();
   t.forEach((a, i) => t.slice(i + 1).forEach(b => { if (a.s < b.e && b.s < a.e) { out.add(a); out.add(b); } }));
   return out;
 }

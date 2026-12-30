@@ -5,18 +5,19 @@ import { hamSvg, hamLook, hamMood, hamLines, HAM_ST } from './hamster.js';
 import { addDays, diffDays, dow, longDay, relDay, shortDay, toTime, weekStart, parseDay, MON, WD, dur, ymd } from './dates.js';
 import { canRemind } from './remind.js';
 import { importOld } from './upcurve.js';
+import { schoolNews } from './untis.js';
 
 export const TABS = [['cal', 'Kalender'], ['tasks', 'Aufgaben'], ['today', 'Heute'], ['stats', 'Bilanz'], ['profile', 'Profil']];
 const head = (t, s) => '<div><h2>' + t + '</h2>' + (s ? '<p class="muted">' + s + '</p>' : '') + '</div>';
 const sec = (t, r, b) => '<section><div class="sec-h"><h3>' + t + '</h3>' + (r ? '<small>' + r + '</small>' : '') + '</div>' + b + '</section>';
-const openAct = i => (i.up ? 'data-act="gym" data-day="' + i.occ + '"' + (i.done ? ' data-done="1"' : '') : 'data-act="ev" data-id="' + esc(i.ev.id) + '" data-day="' + i.occ + '"');
+const openAct = i => (i.un ? 'data-act="lesson" data-id="' + esc(i.id) + '" data-day="' + i.occ + '"' : i.up ? 'data-act="gym" data-day="' + i.occ + '"' + (i.done ? ' data-done="1"' : '') : 'data-act="ev" data-id="' + esc(i.ev.id) + '" data-day="' + i.occ + '"');
 const kindPill = k => (k === 'exam' ? '<span class="pill bad">Prüfung</span>' : k === 'due' ? '<span class="pill warn">Abgabe</span>' : '');
 
 function agRow(i, day, bad) {
   const now = minNow(), t = today(), past = !i.allDay && (day < t || (day === t && i.e <= now)), cur = !i.allDay && day === t && i.s <= now && i.e > now && !i.done;
-  const sub = [area(i.area).name, i.ev && i.ev.place, i.noTime ? 'Uhrzeit festlegen' : '', i.cont ? 'seit gestern' : ''].filter(Boolean).map(esc).join(' · ');
-  return '<button class="ag' + (past ? ' past' : '') + (cur ? ' now' : '') + '" style="' + cv(i.area) + '" ' + openAct(i) + '><span class="ag-t">' + (i.allDay ? '<small>' + (i.noTime ? 'offen' : 'ganz&shy;tägig') + '</small>' : '<b>' + toTime(i.s) + '</b><small>' + (i.over || i.e === 1440 ? '24:00' : toTime(i.e)) + '</small>') + '</span>' + ic(i.area) +
-    '<span class="ag-b"><b>' + esc(i.title) + '</b><small>' + sub + '</small>' + (bad ? '<span class="pill warn">Überschneidung</span>' : '') + '</span>' + (i.done ? '<span class="pill good">✓ erledigt</span>' : '') + kindPill(i.kind) + '</button>';
+  const sub = [i.un && i.room ? '' : area(i.area).name, i.un ? i.room : i.ev && i.ev.place, i.un ? i.teacher : '', i.noTime ? 'Uhrzeit festlegen' : '', i.cont ? 'seit gestern' : ''].filter(Boolean).map(esc).join(' · ');
+  return '<button class="ag' + (past ? ' past' : '') + (cur && !i.off ? ' now' : '') + (i.off ? ' off' : '') + '" style="' + cv(i.area) + '" ' + openAct(i) + '><span class="ag-t">' + (i.allDay ? '<small>' + (i.noTime ? 'offen' : 'ganz&shy;tägig') + '</small>' : '<b>' + toTime(i.s) + '</b><small>' + (i.over || i.e === 1440 ? '24:00' : toTime(i.e)) + '</small>') + '</span>' + ic(i.area) +
+    '<span class="ag-b"><b>' + esc(i.title) + '</b><small>' + sub + '</small>' + (bad ? '<span class="pill warn">Überschneidung</span>' : '') + '</span>' + (i.done ? '<span class="pill good">✓ erledigt</span>' : '') + (i.off ? '<span class="pill bad">Entfall</span>' : i.chg ? '<span class="pill warn">Änderung</span>' : '') + kindPill(i.kind) + '</button>';
 }
 export function taskRow(t) {
   const od = t.due && t.due < today() && !t.done;
@@ -32,14 +33,14 @@ function dayList(day, list, withGaps) {
 export function vToday() {
   const t = today(), now = minNow(), list = dayItems(t), hour = Math.floor(now / 60), tasks = store.tasks;
   const open = sortTasks(tasks.filter(x => !x.done && x.due && x.due <= t)), doneT = tasks.filter(x => x.done && x.doneAt && ymd(x.doneAt) === t), ex = exams();
-  const rest = list.some(i => !i.allDay && i.e > now && !i.done), next = dayItems(addDays(t, 1)), over = open.filter(x => x.due < t).length;
+  const real = list.filter(i => !i.off && !i.free), rest = real.some(i => !i.allDay && i.e > now && !i.done), next = dayItems(addDays(t, 1)), over = open.filter(x => x.due < t).length;
   let h = head('Heute', longDay(t));
   if (store.cfg('ham', true)) {
     const lk = hamLook(X.up, t), mood = hamMood({ cheer: ui.cheer > Date.now(), overdue: over, hour });
-    const L = hamLines({ items: list, now, today: t, dueToday: open.length - over, overdue: over, doneToday: doneT.length, exams: ex, streak: streakNow(), tomorrow: next.find(i => !i.allDay), hour });
+    const L = hamLines({ items: list, now, today: t, dueToday: open.length - over, overdue: over, doneToday: doneT.length, exams: ex, news: hour >= 16 ? schoolNews(next, 'Morgen') : list.some(i => i.un && i.e > now) ? schoolNews(list, 'Heute') : '', streak: streakNow(), tomorrow: next.find(i => !i.allDay && !i.off), hour });
     h += '<div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, mood, ui.cheer > Date.now() ? 'cheer' : '', lk.o) + '</button><div class="hamb" aria-live="polite">' + esc(ui.cheer > Date.now() ? ui.cheerMsg : L[ui.ham % L.length]) + '</div></div>';
   }
-  h += sec('Dein Tag', list.length ? (list.length === 1 ? '1 Eintrag' : list.length + ' Einträge') : '', '<div class="card agenda">' + (dayList(t, list, true) || '<p class="empty">Für heute steht nichts mehr an.</p>') + '</div>');
+  h += sec('Dein Tag', real.length ? (real.length === 1 ? '1 Eintrag' : real.length + ' Einträge') : '', '<div class="card agenda">' + (dayList(t, list, true) || '<p class="empty">Für heute steht nichts mehr an.</p>') + '</div>');
   if (!rest && next.length) h += sec('Morgen', '', '<div class="card agenda">' + dayList(addDays(t, 1), next) + '</div>');
   h += sec('Zu erledigen', open.length + doneT.length ? doneT.length + ' von ' + (open.length + doneT.length) : '', '<div class="card tks">' + (open.concat(doneT).map(taskRow).join('') || '<p class="empty" style="padding-block:8px">Keine Aufgaben für heute.</p>') + '</div>');
   if (ex.length) h += sec('Prüfungen und Abgaben', '', '<div class="card list">' + ex.map(x => { const n = diffDays(t, x.day); return '<button class="lrow" style="' + cv(x.ev.area) + '" data-act="ev" data-id="' + esc(x.ev.id) + '" data-day="' + x.day + '">' + ic(x.ev.area) + '<span class="grow"><b>' + esc(x.title) + '</b><small>' + longDay(x.day) + '</small></span><span class="pill ' + (n <= 3 ? 'bad' : n <= 7 ? 'warn' : '') + '">' + (n ? n === 1 ? 'morgen' : 'in ' + n + ' Tagen' : 'heute') + '</span></button>'; }).join('') + '</div>');
@@ -61,7 +62,7 @@ export function vCal() {
 }
 const PX = 46;
 function week(d, t) {
-  const w = weekStart(d), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(w, i)), L = days.map(x => shown(dayItems(x)));
+  const w = weekStart(d), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(w, i)), L = days.map(x => { const l = shown(dayItems(x)); return l.filter(i => !i.off || !l.some(o => o.un && !o.off && o.s < i.e && i.s < o.e)); });
   const from = Math.min(6, ...L.flat().filter(i => !i.allDay).map(i => Math.floor(i.s / 60))), y = min => (min - from * 60) / 60 * PX;
   let h = '<div class="card wk"><div class="wk-h"><span></span>' + days.map(x => '<button class="' + (x === t ? 'today' : '') + (x === d ? ' sel' : '') + '" data-act="day" data-day="' + x + '" aria-label="' + longDay(x) + '">' + WD[dow(x)] + '<b>' + parseDay(x).getDate() + '</b></button>').join('') + '</div>';
   if (L.some(l => l.some(i => i.allDay))) h += '<div class="wk-all"><span></span>' + L.map(l => '<div>' + l.filter(i => i.allDay).map(i => '<button class="ad" style="' + cv(i.area) + '" ' + openAct(i) + '>' + esc(i.title) + '</button>').join('') + '</div>').join('') + '</div>';
@@ -69,7 +70,7 @@ function week(d, t) {
   for (let i = from; i < 24; i++) h += '<div class="wk-hr" style="top:' + (i - from) * PX + 'px"><span>' + i + '</span></div>';
   h += '<span></span>' + L.map((l, k) => {
     const ln = lanes(l), bad = clashes(l);
-    return '<div class="wk-d' + (days[k] === t ? ' today' : '') + '"><button class="slot" data-act="slot" data-day="' + days[k] + '" aria-label="' + longDay(days[k]) + ': neuer Eintrag"></button>' + l.filter(i => !i.allDay).map(i => { const [a, n] = ln.get(i); return '<button class="bl' + (bad.has(i) ? ' clash' : '') + '" style="' + cv(i.area) + ';top:' + y(i.s) + 'px;height:' + Math.max(20, y(i.e) - y(i.s) - 1) + 'px;left:' + a * 100 / n + '%;width:' + 100 / n + '%" ' + openAct(i) + ' aria-label="' + esc(i.title) + ', ' + toTime(i.s) + ' bis ' + toTime(i.e) + '">' + (i.e - i.s >= 45 || n > 1 ? ic(i.area) : '') + (n < 2 ? '<span>' + esc(i.title) + '</span>' : '') + '</button>'; }).join('') + '</div>';
+    return '<div class="wk-d' + (days[k] === t ? ' today' : '') + '"><button class="slot" data-act="slot" data-day="' + days[k] + '" aria-label="' + longDay(days[k]) + ': neuer Eintrag"></button>' + l.filter(i => !i.allDay).map(i => { const [a, n] = ln.get(i); return '<button class="bl' + (bad.has(i) ? ' clash' : '') + (i.off ? ' off' : i.chg ? ' chg' : '') + '" style="' + cv(i.area) + ';top:' + y(i.s) + 'px;height:' + Math.max(20, y(i.e) - y(i.s) - 1) + 'px;left:' + a * 100 / n + '%;width:' + 100 / n + '%" ' + openAct(i) + ' aria-label="' + esc(i.title) + ', ' + toTime(i.s) + ' bis ' + toTime(i.e) + (i.off ? ', fällt aus' : '') + '">' + (!i.un && i.e - i.s >= 45 || n > 1 ? ic(i.area) : '') + (n < 2 ? '<span>' + esc(i.un && i.short || i.title) + '</span>' : '') + '</button>'; }).join('') + '</div>';
   }).join('');
   if (days.includes(t) && minNow() >= from * 60) h += '<div class="nowl" style="top:' + y(minNow()) + 'px"></div>';
   return h + '</div></div></div>';
@@ -78,7 +79,7 @@ function month(d, t) {
   const first = d.slice(0, 8) + '01', s = weekStart(first), n = Math.ceil((diffDays(s, first) + new Date(+d.slice(0, 4), +d.slice(5, 7), 0).getDate()) / 7) * 7;
   let h = '<div class="card"><div class="cal-h">' + [1, 2, 3, 4, 5, 6, 0].map(x => '<span>' + WD[x] + '</span>').join('') + '</div><div class="cal">';
   for (let i = 0; i < n; i++) {
-    const x = addDays(s, i), ar = [...new Set(shown(dayItems(x)).map(k => k.area))];
+    const x = addDays(s, i), ar = [...new Set(shown(dayItems(x)).filter(k => !k.off && !k.free).map(k => k.area))];
     h += '<button class="cd' + (x.slice(0, 7) !== d.slice(0, 7) ? ' out' : '') + (x === t ? ' today' : '') + (x === d ? ' sel' : '') + '" data-act="day" data-day="' + x + '" aria-label="' + longDay(x) + (ar.length ? ': ' + esc(ar.map(a => area(a).name).join(', ')) : '') + '">' + parseDay(x).getDate() + '<span class="dots">' + ar.slice(0, 4).map(a => '<i style="' + cv(a) + '"></i>').join('') + '</span></button>';
   }
   return h + '</div></div>';
@@ -114,7 +115,7 @@ export function vProfile() {
   h += '<div class="card col"><div class="hamc"><button class="hamc-h" data-act="ham" aria-label="' + esc(lk.name) + ' antippen">' + hamSvg(lk.st, 'happy', '', lk.o) + '</button><div class="grow"><h3>' + esc(lk.name) + '</h3><p class="muted small">' + HAM_ST[lk.st][1] + (X.up.pub ? ' · Level ' + X.up.pub.lv : '') + (streakNow() ? ' · 🔥 ' + streakNow() + (streakNow() === 1 ? ' Tag' : ' Tage') : '') + '</p><p class="muted small">' + (a ? 'Aussehen änderst du in Upcurve.' : 'Melde dich an, dann kommt dein Hamster aus Upcurve.') + '</p></div></div><label class="sw"><span>Hamster auf „Heute“ zeigen</span><input type="checkbox" data-cfg="ham"' + (store.cfg('ham', true) ? ' checked' : '') + '></label></div>';
   h += sec('Konto', '', '<div class="card list">' + row('account', 'cloud', a ? esc(a.email || 'Angemeldet') : 'Mit Upcurve verbinden', a ? (s.err ? '<span class="od">' + esc(s.err) + '</span>' : s.st === 'off' ? 'Offline, wird nachgeholt' : 'Abgleich aktiv') : 'Trainings, Streak und Hamster holen, Termine sichern') + (nOld && !store.cfg('oldDone', false) ? row('old', 'save', 'Alte Planer-Einträge übernehmen', nOld + (nOld === 1 ? ' Eintrag' : ' Einträge') + ' in Upcurve gefunden') : '') + '</div>' +
     (a && X.up.at && !X.up.pub ? '<p class="muted small">Level und Streak fehlen noch: Öffne in Upcurve einmal den Bereich „Freunde“, dann erscheinen sie hier.</p>' : ''));
-  h += sec('Einstellungen', '', '<div class="card list">' + row('areas', 'tag', 'Bereiche', 'Name, Farbe, Wochenziel') + (plan ? row('gymtimes', 'gym', 'Gym-Uhrzeiten', 'Wann du an welchem Tag trainierst') : '') + row('reminders', 'bell', 'Erinnerungen', canRemind() ? '' : 'Nur in der Android-App') + row('look', 'moon', 'Aussehen', '', store.cfg('look', 'dark') === 'light' ? 'Hell' : 'Dunkel') + '</div>');
+  h += sec('Einstellungen', '', '<div class="card list">' + row('areas', 'tag', 'Bereiche', 'Name, Farbe, Wochenziel') + (plan ? row('gymtimes', 'gym', 'Gym-Uhrzeiten', 'Wann du an welchem Tag trainierst') : '') + row('untis', 'schule', 'Untis', !X.un ? 'Stundenplan und Entfall automatisch holen' : X.un.err ? '<span class="od">' + esc(X.un.err) + '</span>' : 'Verbunden, Stand ' + relDay(ymd(X.un.at), today()) + ' ' + toTime(new Date(X.un.at).getHours() * 60 + new Date(X.un.at).getMinutes())) + row('reminders', 'bell', 'Erinnerungen', canRemind() ? '' : 'Nur in der Android-App') + row('look', 'moon', 'Aussehen', '', store.cfg('look', 'dark') === 'light' ? 'Hell' : 'Dunkel') + '</div>');
   h += sec('Backup', '', '<div class="card col"><p class="muted small">Speichert alle Termine, Aufgaben und Einstellungen in einer Datei.</p><div class="row"><button class="btn grow" data-act="export">Exportieren</button><button class="btn grow" data-act="import">Importieren</button></div></div>');
   return h + '<p class="muted small" style="text-align:center">Planer ' + VERSION + '</p>';
 }

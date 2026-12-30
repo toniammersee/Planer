@@ -3,15 +3,18 @@ import { itemsOn } from './events.js';
 import { addDays, ymd, atTime, toTime, diffDays } from './dates.js';
 export const MAX = 200, AHEAD = 14;
 
-/* off = Bereiche ohne Erinnerung. ev.remind: null = Standard, -1 = aus, sonst Minuten vorher */
-export function reminders(events, tasks, now, off = ['gym']) {
+/* off = Bereiche ohne Erinnerung. ev.remind: null = Standard, -1 = aus, sonst Minuten vorher.
+   x.hide(ev, Tag) = von Untis ersetzt, x.school(Tag) = Untis-Stunden: erinnert vor der ersten, die stattfindet */
+export function reminders(events, tasks, now, off = ['gym'], x = {}) {
   const today = ymd(now), out = [], add = (at, title, body) => { if (at > now && diffDays(today, ymd(at)) <= AHEAD) out.push({ at, title, body }); };
-  for (let i = 0; i <= AHEAD + 7; i++) {
-    const day = addDays(today, i);
-    itemsOn(events, day).forEach(x => {
-      const ev = x.ev; if (x.occ !== day || off.includes(ev.area) || ev.remind === -1) return;
+  for (let n = 0; n <= AHEAD + 7; n++) {
+    const day = addDays(today, n);
+    const first = x.school && !off.includes('schule') && x.school(day).filter(l => !l.allDay && !l.off).sort((a, b) => a.s - b.s)[0];
+    if (first) add(new Date(atTime(day, first.s) - 18e5), 'Schule: ' + first.title, 'Um ' + toTime(first.s) + ' Uhr' + (first.room ? ' · ' + first.room : ''));
+    itemsOn(events, day).forEach(i => {
+      const ev = i.ev; if (i.occ !== day || (x.hide && x.hide(ev, day)) || off.includes(ev.area) || ev.remind === -1) return;
       if (ev.kind === 'exam' || ev.kind === 'due') add(atTime(addDays(day, -1), 17 * 60), ev.title, ev.kind === 'exam' ? 'Morgen ist Prüfung.' : 'Morgen ist Abgabe.');
-      if (!x.allDay && (!ev.kind || ev.remind != null)) { const m = ev.remind == null ? 30 : ev.remind; add(new Date(atTime(day, x.s) - m * 6e4), ev.title, (m >= 1440 ? 'Morgen um ' : 'Um ') + toTime(x.s) + ' Uhr' + (ev.place ? ' · ' + ev.place : '')); }
+      if (!i.allDay && (!ev.kind || ev.remind != null)) { const m = ev.remind == null ? 30 : ev.remind; add(new Date(atTime(day, i.s) - m * 6e4), ev.title, (m >= 1440 ? 'Morgen um ' : 'Um ') + toTime(i.s) + ' Uhr' + (ev.place ? ' · ' + ev.place : '')); }
     });
   }
   tasks.forEach(t => { if (!t.done && t.due && !off.includes(t.area)) add(atTime(t.due, 480), t.title, 'Heute fällig'); });

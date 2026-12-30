@@ -65,6 +65,7 @@ section{display:flex;flex-direction:column;gap:10px;min-width:0}
 .ag-b .pill{align-self:flex-start;margin-top:3px}
 .ag.past{opacity:.55}
 .ag.now{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--surface2))}
+.ag.off b,.bl.off span{text-decoration:line-through}.ag.off .ag-b,.ag.off .ag-t{opacity:.65}.bl.off{opacity:.55;background:var(--surface2)}.bl.chg{border-right:3px solid var(--warn)}
 .gap{border:1px dashed var(--line);background:none;border-radius:10px;min-height:44px;color:var(--muted);font-size:13px;font-weight:500;width:100%}
 /* Aufgaben */
 .tks{display:flex;flex-direction:column;padding:6px 14px}

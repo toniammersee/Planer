@@ -83,9 +83,9 @@ export function hamMood(c) {
   if (c.overdue) return 'sad';
   return c.hour >= 22 || c.hour < 6 ? 'sleepy' : 'happy';
 }
-/* c = {items, now (Minuten), today, dueToday, overdue, doneToday, exams:[{title,day}], streak, tomorrow, hour} */
+/* c = {items, now (Minuten), today, dueToday, overdue, doneToday, exams:[{title,day}], news (Untis), streak, tomorrow, hour} */
 export function hamLines(c) {
-  const L = [], t = c.items.filter(i => !i.allDay), cur = t.find(i => i.s <= c.now && i.e > c.now && !i.done), next = t.find(i => i.s > c.now && !i.done);
+  const L = c.news ? [c.news] : [], t = c.items.filter(i => !i.allDay && !i.off), cur = t.find(i => i.s <= c.now && i.e > c.now && !i.done), next = t.find(i => i.s > c.now && !i.done);
   if (c.overdue) L.push(c.overdue === 1 ? 'Da ist noch eine Aufgabe überfällig. Bringen wir sie hinter uns?' : c.overdue + ' Aufgaben sind überfällig. Fang mit der kleinsten an!');
   if (next) {
     const free = next.s - Math.max(c.now, cur ? cur.e : 0);

@@ -6,6 +6,7 @@ Kalender und Planer fürs Handy: Schule, Gym, Freunde, Freundin, Arbeit, Volleyb
 - **Kalender**: Woche und Monat, nach Bereichen filterbar, Überschneidungen markiert
 - **Aufgaben**: nach Fälligkeit sortiert
 - **Bilanz**: Stunden pro Bereich, Wochenziele, Vergleich zur Vorwoche
+- **Untis**: Stundenplan mit Entfall, Vertretung und Raumwechsel (nur Android-App, Profil → Untis)
 - **Schnell eintragen**: „Volleyball Fr 18–20 jede Woche“, „Mathe Klausur 14.1.“, „Aufgabe Vokabeln bis Do“
 
 ## Einmal einrichten
@@ -30,6 +31,10 @@ Mit E-Mail und Passwort nicht nötig. Sonst in Firebase, Projekt von Upcurve: **
 ## Abgleich
 
 Der Planer meldet sich mit dem Upcurve-Konto an. Er **liest** Trainingsplan, Trainings, Pausen, Hamster, Level und Streak und **schreibt nur** in `c_planer_core`, `c_planer_events` und `c_planer_tasks`. `guardWrites()` in `www/js/sync.js` verhindert jedes andere Ziel. Ohne Anmeldung bleibt alles auf dem Gerät.
+
+## Untis
+
+Verbunden wird mit dem QR-Code für Untis Mobile (WebUntis im Browser → Profil → „Freigaben“ oder „Datenzugriff“). `www/js/untis.js` nutzt dieselbe Schnittstelle wie die Untis-App und ruft nur zwei Lesebefehle auf. Sie ist von Untis nicht öffentlich beschrieben und kann sich ändern. Der Schlüssel liegt mit dem Android-Keystore verschlüsselt auf dem Gerät und kommt weder ins Konto noch ins Backup.
 
 ## Entwickeln
 

@@ -7,6 +7,7 @@ import { AREA_IDS } from './areas.js';
 import { addDays, dow, isDay, isTime, toMin, toTime, ymd, parseDay } from './dates.js';
 import { Cloud, merge, PARTS, G_CID } from './sync.js';
 import { pull, emptyUp, importOld } from './upcurve.js';
+import { pull as pullUntis, parseQR, cleanLogin, untisItems, replaced } from './untis.js';
 import { reminders, schedule, canRemind } from './remind.js';
 
 const $ = s => document.querySelector(s), RM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -127,6 +128,12 @@ const ACT = {
   'gym-reset': () => { store.put({ core: [{ id: 'gx:' + ui.sheet.d.from, val: null }] }); close(); toast('Zurückgesetzt', true); },
   gymtimes: () => { const t = gymTimes(), d = {}; for (let w = 0; w < 7; w++) { d['s' + w] = t[w] ? t[w].s : ''; d['e' + w] = t[w] ? t[w].e : ''; } open('gymtimes', d); },
   'gymtimes-save': () => { const d = ui.sheet.d, o = {}; for (let w = 0; w < 7; w++) { const s = d['s' + w], e = d['e' + w]; if (!s && !e) continue; if (!isTime(s) || !isTime(e) || e <= s) return fail('Jeder Tag braucht einen Beginn und ein späteres Ende.'); o[w] = { s, e }; } store.setCfg('gymTimes', o); close(); toast('Gespeichert'); },
+  lesson: el => open('lesson', { id: el.dataset.id, day: el.dataset.day }),
+  untis: () => open('untis', { host: '', school: '', user: '', key: '' }, { native: native() }), 'untis-new': () => { ui.sheet.d.anew = 1; paintSheet(); },
+  'untis-save': () => { const d = ui.sheet.d, l = parseQR(d.host) || cleanLogin(d); if (!l) return fail('Prüfe die vier Angaben. Der Schlüssel besteht nur aus Buchstaben und den Ziffern 2 bis 7.'); untisJoin(async () => l); },
+  'untis-scan': () => untisJoin(async () => { let r; try { r = await PN().scanQr(); } catch (e) { throw new Error(e.code === 'CANCEL' ? 'cancel' : 'Der Scanner lässt sich gerade nicht öffnen. Versuch es in einer Minute noch einmal oder trag die Angaben von Hand ein.'); } const l = parseQR(r.text); if (!l) throw new Error('Das ist kein QR-Code aus Untis.'); return l; }),
+  'untis-now': async () => { const s = ui.sheet; s.busy = true; paintSheet(); await untis(true); s.busy = false; if (ui.sheet !== s) return; if (X.un && X.un.err) return paintSheet(); close(); toast('Stundenplan aktualisiert'); },
+  'untis-off': () => { X.un = null; localStorage.removeItem('planer.untis'); close(); toast('Untis getrennt'); planSoon(); },
   areas: () => open('areas'), area: el => { const a = area(el.dataset.id); open('area', { id: a.id, name: a.name, color: a.color, goal: a.goal || '' }); },
   color: el => { ui.sheet.d.color = el.dataset.v; paintSheet(); },
   'area-save': () => { const d = ui.sheet.d; store.setCfg('area:' + d.id, { name: d.name.trim(), color: d.color, goal: +String(d.goal).replace(',', '.') || 0 }); paintAreas(); open('areas'); },
@@ -209,6 +216,36 @@ async function sync(choice) {
 }
 let tm = 0; const later = ms => { clearTimeout(tm); tm = setTimeout(sync, ms); };
 
+/* ---------- Untis ---------- */
+const PN = () => window.Capacitor.Plugins.PlanerNative;
+const http = (url, data) => window.Capacitor.Plugins.CapacitorHttp.request({ url, method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, data, connectTimeout: 15000, readTimeout: 20000 });
+/* Erst prüfen, ob der Zugang klappt, dann speichern. Der Schlüssel liegt nur verschlüsselt auf dem Gerät. */
+async function untisJoin(get) {
+  const s = ui.sheet; if (s.busy) return; s.busy = true; s.err = ''; paintSheet();
+  try {
+    const l = await get(), r = await pullUntis(http, l, {}, today()), key = (await PN().seal({ text: l.key })).data;
+    if (ui.sheet !== s) return;
+    X.un = { host: l.host, school: l.school, user: l.user, key, name: r.name, weeks: r.weeks, at: Date.now(), tried: Date.now(), err: '', stop: false };
+    if (!wr('planer.untis', X.un)) toast('Der Speicher auf dem Gerät ist voll.'); else toast('Mit Untis verbunden');
+    s.busy = false; close(); planSoon();
+  } catch (e) { s.busy = false; if (ui.sheet === s) { s.err = e.message === 'cancel' ? '' : e.message; paintSheet(); } }
+}
+let unBusy = null;
+/* Höchstens alle 10 Minuten; nach abgelehntem Zugang gar nicht mehr, damit Untis das Konto nicht sperrt */
+function untis(force) {
+  const u = X.un; if (!u || !native()) return; if (unBusy) return unBusy;
+  if (!force && (u.stop || Math.abs(Date.now() - u.tried) < 6e5)) return;
+  u.tried = Date.now();
+  return (unBusy = (async () => {
+    try {
+      let key; try { key = (await PN().unseal({ data: u.key })).text; } catch (e) { throw Object.assign(new Error('Der gespeicherte Zugang ist nicht mehr lesbar. Verbinde Untis neu.'), { stop: true }); }
+      const r = await pullUntis(http, { ...u, key }, u.weeks, today()); if (X.un !== u) return;
+      Object.assign(u, { name: r.name, weeks: r.weeks, at: Date.now(), err: '', stop: false }); planSoon();
+    } catch (e) { if (X.un !== u) return; u.stop = !!e.stop; if (!e.offline || force) u.err = e.message; }
+    wr('planer.untis', u); if (!ui.sheet) render();
+  })().finally(() => { unBusy = null; }));
+}
+
 /* ---------- Backup und Erinnerungen ---------- */
 async function backup() {
   const name = 'planer-backup-' + today() + '.json', text = store.export();
@@ -218,7 +255,7 @@ async function backup() {
   } catch (e) { if (!/cancel/i.test(e.message || '')) toast('Export fehlgeschlagen'); }
 }
 let pt = 0;
-const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym'])), ask).catch(() => 'err');
+const plan = ask => schedule(reminders(store.events, store.tasks, new Date(), store.cfg('remOff', ['gym']), { hide: (e, d) => replaced(X.un, e, d), school: d => untisItems(X.un, d) }), ask).catch(() => 'err');
 const planSoon = () => { if (canRemind()) { clearTimeout(pt); pt = setTimeout(plan, 1200); } };
 
 /* ---------- Start ---------- */
@@ -227,11 +264,11 @@ store.onChange = ok => { render(); if (!ok) toast('Speichern fehlgeschlagen: Der
 paintAreas(); go('today');
 if (store.bad) toast('Die gespeicherten Daten waren beschädigt. Eine Kopie wurde aufgehoben.');
 addEventListener('storage', e => { if (e.key === 'planer.v1') { store.load(); paintAreas(); render(); } });
-addEventListener('online', () => later(300));
+addEventListener('online', () => { later(300); untis(); });
 addEventListener('offline', () => { if (X.cloud.auth) { X.sync.st = 'off'; render(); } });
 let day0 = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); });
-setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); }, 60000);
-sync(); planSoon();
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (X.cloud.auth) sync(); return; } if (day0 !== today()) { day0 = ui.day = ui.bil = today(); } render(); later(300); planSoon(); untis(); });
+setInterval(() => { if (document.hidden) return; if (!ui.sheet && (ui.tab === 'today' || ui.tab === 'cal') && !document.querySelector('main :focus')) render(); sync(); untis(); }, 60000);
+sync(); planSoon(); untis();
 if (canRemind() && store.events.length) plan(true);
 if ('serviceWorker' in navigator && !native() && isSecureContext) navigator.serviceWorker.register('sw.js');
