@@ -99,7 +99,7 @@ export const subjects = st => [...new Set((st && st.subs || []).concat(Object.va
 export async function pullSubjects(http, login, today, now = Date.now()) {
   const u = await call(http, login, 'getUserData2017', {}, now), ud = u.userData || {}, kid = list(ud.children)[0], id = ud.elemId || (kid && kid.id), type = ud.elemId ? ud.elemType : 'STUDENT', md = u.masterData || {}, out = new Set(); if (!id || !type) return null;
   const y0 = (+today.slice(0, 4) - (today.slice(5) < '08-01' ? 1 : 0)) + '-08-01'; let good = 0;
-  for (let i = 2; i <= 12; i += 3) await Promise.all([i, i + 1, i + 2].map(async n => {
+  for (let i = 2; i <= 11; i += 3) await Promise.all([i, i + 1, i + 2].map(async n => {
     const w = addDays(weekStart(today), -7 * n), end = addDays(w, 6); if (end < y0) return;
     try {
       const r = await call(http, login, 'getTimetable2017', { id, type, startDate: w, endDate: end, masterDataTimestamp: +md.timeStamp || 0, timetableTimestamp: 0, timetableTimestamps: [] }, now), ix = index(md), more = index(r.masterData); Object.keys(ix).forEach(t => more[t].forEach((v, k) => ix[t].set(k, v)));

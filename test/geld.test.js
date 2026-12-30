@@ -60,6 +60,6 @@ test('Antwort auf die Abendfrage', () => {
 });
 test('Fächer aus früheren Untis-Wochen', async () => {
   const asked = [], http = async (url, data) => { const m = JSON.stringify(data), md = { timeStamp: 1, subjects: [{ id: 1, name: 'BIO', longName: 'Biologie' }, { id: 2, name: 'KU', longName: 'Kunst' }], rooms: [], teachers: [] }; if (/getUserData2017/.test(m)) return { status: 200, data: { result: { userData: { elemId: 5, elemType: 'STUDENT' }, masterData: md } } }; const w = /"startDate":"([^"]+)"/.exec(m)[1]; asked.push(w); return { status: 200, data: { result: { timetable: { periods: [{ id: 1, startDateTime: w + 'T08:00Z', endDateTime: w + 'T08:45Z', elements: [{ type: 'SUBJECT', id: asked.length % 2 + 1 }], is: ['REGULAR'] }] } } } }; };
-  const l = await pullSubjects(http, { host: 'x.example.com', school: 's', user: 'u', key: 'ABCDEFGHABCDEFGH' }, '2026-01-02', +new Date(2026, 0, 2)); assert.deepEqual(l.sort(), ['Biologie', 'Kunst']); assert.equal(asked.length, 11); assert.ok(asked.every(w => w < '2025-12-22'));
+  const l = await pullSubjects(http, { host: 'x.example.com', school: 's', user: 'u', key: 'ABCDEFGHABCDEFGH' }, '2026-01-02', +new Date(2026, 0, 2)); assert.deepEqual(l.sort(), ['Biologie', 'Kunst']); assert.equal(asked.length, 12); assert.ok(asked.every(w => w < '2025-12-22'));
   assert.deepEqual(subjects({ weeks: {}, subs: l }), ['Biologie', 'Kunst']); assert.deepEqual(subjects(null), []);
 });
